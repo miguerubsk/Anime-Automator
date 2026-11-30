@@ -127,6 +127,11 @@ drive_watch:
   enabled: true
   host: "emision.cdn.example"   # qué unidad de drive_mirror.hosts se vigila
   interval_minutes: 10
+  # la web copia los capítulos a la unidad de emisión en tandas a estas horas
+  # (locales); se mira también justo después de cada una (sync_delay_seconds).
+  # Los archivos de una tanda llegan entre 0 y ~90 s después de la hora en punto.
+  sync_hours: [1, 7, 13, 19]
+  sync_delay_seconds: 120
   max_age_days: 21                   # archivos más viejos no se miran
 
 # ------------------------------------------------------------

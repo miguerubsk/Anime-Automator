@@ -267,3 +267,24 @@ class WeeklyPauseTest(AutomatorTestCase):
              mock.patch("automator.pipeline.watches.load_config", return_value=cfg):
             DriveWatcher().poll(cfg, self.w)
         self.assertEqual(self.w.done_until, 0.0)
+
+
+class SyncTimingTest(AutomatorTestCase):
+    def test_wakes_right_after_the_copy_batch(self):
+        from datetime import datetime
+        from automator.pipeline.watches import DriveWatcher
+        s = DriveWatcher.settings({"drive_watch": {"enabled": True, "interval_minutes": 10,
+                                                   "sync_hours": [1, 7, 13, 19], "sync_delay_seconds": 60}})
+        self.assertEqual(DriveWatcher.sleep_seconds(s, datetime(2026, 11, 26, 18, 55)), 360)   # 19:01
+        self.assertEqual(DriveWatcher.sleep_seconds(s, datetime(2026, 11, 26, 18, 30)), 600)   # antes, la vuelta normal
+        self.assertEqual(DriveWatcher.sleep_seconds(s, datetime(2026, 11, 26, 23, 55)), 600)
+        self.assertEqual(DriveWatcher.sleep_seconds(s, datetime(2026, 11, 27, 0, 55)), 360)    # 01:01 del día siguiente
+        plain = DriveWatcher.settings({"drive_watch": {"enabled": True, "interval_minutes": 10}})
+        self.assertEqual(DriveWatcher.sleep_seconds(plain, datetime(2026, 11, 26, 18, 55)), 600)
+
+    def test_by_default_waits_two_minutes_for_the_batch_to_land(self):
+        """Los archivos de una tanda llegan hasta ~90 s después de la hora en punto: se mira a los 2 min."""
+        from datetime import datetime
+        from automator.pipeline.watches import DriveWatcher
+        s = DriveWatcher.settings({"drive_watch": {"enabled": True, "interval_minutes": 10, "sync_hours": [19]}})
+        self.assertEqual(DriveWatcher.sleep_seconds(s, datetime(2026, 11, 26, 18, 55)), 420)   # 19:02

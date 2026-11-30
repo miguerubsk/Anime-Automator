@@ -201,7 +201,11 @@ class DriveWatcher(BackgroundLoop, metaclass=Singleton):
                 "interval": float(w.get("interval_minutes") or 10) * 60,
                 "max_age_days": int(w.get("max_age_days") or 21),
                 "page_retry": float(w.get("page_retry_minutes") or 30) * 60,
-                "page_window": float(w.get("page_window_hours") or 6) * 3600}
+                "page_window": float(w.get("page_window_hours") or 6) * 3600,
+                # horas (locales) a las que la web copia los capítulos a la unidad de
+                # emisión: además de cada `interval`, se mira justo después de cada una
+                "sync_hours": sorted({int(h) % 24 for h in (w.get("sync_hours") or [])}),
+                "sync_delay": float(w.get("sync_delay_seconds") if w.get("sync_delay_seconds") is not None else 120)}
 
     # ---------------- bucle ----------------
     def step(self):
@@ -214,7 +218,18 @@ class DriveWatcher(BackgroundLoop, metaclass=Singleton):
                         self.poll(cfg, w)
                     except Exception:
                         log.exception("Fallo vigilando %s en el Drive", w.title)
-        time.sleep(s["interval"] if s["enabled"] else 300)
+        time.sleep(self.sleep_seconds(s, datetime.now()) if s["enabled"] else 300)
+
+    @staticmethod
+    def sleep_seconds(s: dict, now: datetime) -> float:
+        """Hasta la siguiente vuelta: `interval` o, si llega antes, la próxima tanda de copias (+ sync_delay)."""
+        wait = s["interval"]
+        for h in s["sync_hours"]:
+            at = now.replace(hour=h, minute=0, second=0, microsecond=0) + timedelta(seconds=s["sync_delay"])
+            if at <= now:
+                at += timedelta(days=1)
+            wait = min(wait, (at - now).total_seconds())
+        return max(wait, 5)
 
     # ---------------- un anime ----------------
     def find_folder(self, mirror: DriveMirror, base: str, w: Watch, host: str = "") -> str | None:

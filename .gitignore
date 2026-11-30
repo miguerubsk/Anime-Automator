@@ -4,9 +4,12 @@ compose.yml
 config.yaml
 ssh/
 rclone/
+userscripts/
 
 # copias de seguridad e imágenes
 bak.*
+bak_*
+bak-*
 *.bak*
 *.tar.xz
 *.img
