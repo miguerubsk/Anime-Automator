@@ -141,6 +141,32 @@ class ResolveTest(LibraryTestCase):
         self.assertEqual(self.resolve("x", layout=layout, create=False), (legacy, legacy.name, False))
         self.assertEqual(len(self.links), 1)
 
+    def test_part_kept_in_a_subfolder_of_its_series(self):
+        """«Yozakura Quartet: Tsuki ni Naku» ya estaba en Yozakura Quartet/Tsuki ni Naku: no se crea otra."""
+        part = self.mk("Yozakura Quartet", "Tsuki ni Naku", files=["01.mkv"])
+        layout = self.layout("Yozakura Quartet - Tsuki ni Naku", "1")
+        self.assertEqual(self.resolve("x", layout=layout), (part, "Yozakura Quartet", False))
+        self.assertEqual(self.links, [("Yozakura Quartet", part.parent)])
+        self.assertEqual(self.resolve("x", layout=layout, create=False), (part, "Yozakura Quartet", False))
+        self.assertFalse((self.anime / "Yozakura Quartet - Tsuki ni Naku").exists())
+
+    def test_season_kept_in_a_subfolder_named_after_its_subtitle(self):
+        part = self.mk("Darker than Black", "Ryuusei no Gemini")
+        layout = self.layout("Darker than Black", "2", "Ryuusei no Gemini", "Darker than Black - Ryuusei no Gemini")
+        self.assertEqual(self.resolve("x", layout=layout)[0], part)
+
+    def test_a_later_season_never_lands_in_the_part_folder(self):
+        """«Mokushiroku no Yonkishi 2nd Season»: la subcarpeta guardada es la temporada 1, no se mezclan."""
+        part = self.mk("Nanatsu no Taizai", "Mokushiroku no Yonkishi", files=["01.mkv"])
+        layout = self.layout("Nanatsu no Taizai - Mokushiroku no Yonkishi", "2")
+        self.assertNotEqual(self.resolve("x", layout=layout, create=False)[0], part)
+
+    def test_a_folder_in_the_root_wins_over_a_subfolder(self):
+        root = self.mk("Yozakura Quartet Hana No Uta")
+        self.mk("Yozakura Quartet", "Hana no Uta")
+        layout = self.layout("Yozakura Quartet - Hana no Uta", "1")
+        self.assertEqual(self.resolve("x", layout=layout)[0], root)
+
     def test_season_with_subtitle(self):
         layout = self.layout("Darker than Black", "2", "Ryuusei no Gemini", "Darker than Black - Ryuusei no Gemini")
         folder, name, new = self.resolve("x", layout=layout)

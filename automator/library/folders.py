@@ -77,16 +77,24 @@ class Library(metaclass=Singleton):
         if (root / name).is_dir():
             return root / name
         key = name_key(name)
-        if not key:
-            return None
-        movies_dirname = cfg.get("movies_dirname", "PELICULAS")
-        try:
-            entries = sorted(root.iterdir())
-        except OSError:
-            return None
-        for d in entries:
-            if d.name != movies_dirname and name_key(d.name) == key and d.is_dir():
-                return d
+        return next((d for d in _series_dirs(cfg) if name_key(d.name) == key), None) if key else None
+
+    @staticmethod
+    def find_part(cfg: dict, name: str) -> Path | None:
+        """
+        Subcarpeta <serie>/<parte> que junta equivale a `name` según name_key():
+        "Yozakura Quartet: Tsuki ni Naku" -> "Yozakura Quartet/Tsuki ni Naku".
+        Así se encuentran las partes (OVAs, temporadas con subtítulo) que ya se
+        guardaron dentro de la carpeta de su serie. None si no hay ninguna.
+        """
+        key = name_key(name)
+        for series in _series_dirs(cfg):
+            prefix = name_key(series.name)
+            if key.startswith(prefix):   # solo se mira dentro de las series que encajan
+                rest = key[len(prefix):]
+                found = next((d for d in files.subdirs(series) if name_key(d.name) == rest), None)
+                if found is not None:
+                    return found
         return None
 
     @staticmethod
@@ -144,6 +152,10 @@ class Library(metaclass=Singleton):
             # temporada guardada a la antigua, en su propia carpeta
             log.info("Uso la carpeta existente %r para %r (temporada %s)", legacy.name, layout.full, layout.season)
             return self._existing(cfg, legacy, legacy, link)
+        part = self._part_folder(cfg, layout)
+        if part is not None:
+            log.info("Uso la subcarpeta existente '%s/%s' para %r", part.parent.name, part.name, layout.full)
+            return self._existing(cfg, part, part.parent, link)
 
         name, is_new = self._series_name(cfg, layout)
         spot = SeasonSpot(Path(cfg["anime_root"]) / name, layout.season, layout.subtitle)
@@ -164,6 +176,17 @@ class Library(metaclass=Singleton):
         if not layout.subtitle or name_key(layout.full) == name_key(layout.base):
             return None
         return self.find_folder(cfg, layout.full)
+
+    def _part_folder(self, cfg: dict, layout: SeasonLayout) -> Path | None:
+        """
+        La subcarpeta de su serie donde ya está esta parte, si no tiene una
+        propia en la raíz. No para una temporada 2+ sin subtítulo: ahí el título
+        sin la temporada es la parte entera, y lo guardado es su temporada 1.
+        """
+        later_season = layout.season != "1" and not layout.subtitle
+        if later_season or self.find_folder(cfg, layout.full) is not None:
+            return None
+        return self.find_part(cfg, layout.full)
 
     def _series_name(self, cfg: dict, layout: SeasonLayout) -> tuple[str, bool]:
         """(nombre de la carpeta de la serie, ¿hay que crearla?)."""
@@ -276,6 +299,10 @@ class SeasonSpot:
     def _season_dirs_present(self) -> bool:
         return self.base_folder.exists() and any(
             p.is_dir() and p.name.startswith("Temporada") for p in self.base_folder.iterdir())
+
+
+def _series_dirs(cfg: dict) -> list[Path]:
+    return files.series_dirs(Path(cfg["anime_root"]), cfg.get("movies_dirname", "PELICULAS"))
 
 
 def _earlier_years(anime_root: Path, base: str, year: int) -> list[tuple[int, str]]:

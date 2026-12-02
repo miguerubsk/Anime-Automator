@@ -1,5 +1,6 @@
 """Archivos de vídeo y carpetas de temporada de la biblioteca."""
 
+import os
 import re
 from pathlib import Path
 
@@ -75,3 +76,17 @@ def find_season_dir(base_folder: Path, season) -> Path | None:
     except OSError:
         pass
     return None
+
+
+def subdirs(folder: Path) -> list[Path]:
+    """Subcarpetas de `folder`, en orden ([] si no se puede leer)."""
+    try:
+        with os.scandir(folder) as it:   # scandir: sin un stat por entrada en la NAS
+            return sorted(Path(e.path) for e in it if e.is_dir())
+    except OSError:
+        return []
+
+
+def series_dirs(anime_root: Path, movies_dirname: str) -> list[Path]:
+    """Carpetas de serie de la biblioteca: las de la raíz menos la de películas."""
+    return [d for d in subdirs(anime_root) if d.name != movies_dirname]

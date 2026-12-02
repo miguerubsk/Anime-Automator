@@ -78,12 +78,7 @@ class MovieLibrary:
         return next((d for d in self._series_dirs() if name_key(d.name) == key), None)
 
     def _series_dirs(self) -> list[Path]:
-        """Carpetas de la biblioteca salvo la de películas ([] si no se puede leer)."""
-        try:
-            entries = list(self.root.iterdir())
-        except OSError:
-            return []
-        return [d for d in entries if d.name != self.movies_dirname and d.is_dir()]
+        return files.series_dirs(self.root, self.movies_dirname)
 
     def destination(self, title: str, series: str = "") -> tuple[Path, str, bool]:
         """
