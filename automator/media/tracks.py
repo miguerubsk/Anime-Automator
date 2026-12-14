@@ -39,6 +39,12 @@ class TrackSelection:
     default_sub_id: int | None = None
     clear_name_ids: list = field(default_factory=list)
     sub_requirement_waived: bool = False
+    video_ids: list = field(default_factory=list)
+
+    def track_order(self) -> list:
+        """Vídeo, el audio japonés el PRIMERO, el resto de audios y los subtítulos."""
+        audio = sorted(self.keep_audio_ids, key=lambda tid: tid != self.jpn_audio_id)
+        return [*self.video_ids, *audio, *self.keep_sub_ids]
 
 
 class SpanishClassifier:
@@ -104,6 +110,7 @@ class StrictTrackPolicy:
             default_sub_id=chosen_sub["id"] if chosen_sub else None,
             clear_name_ids=video_ids + keep_audio_ids + keep_sub_ids,
             sub_requirement_waived=waived,
+            video_ids=video_ids,
         )
 
     def _choose_audio(self, audio, info, classifier):
@@ -129,7 +136,7 @@ class StrictTrackPolicy:
 
 class SiteTrackPolicy(StrictTrackPolicy):
     """
-    Para lo que viene de web.example, por el enlace o por su Drive (no para
+    Para lo que viene de la web, por el enlace o por su Drive (no para
     el fallback de nyaa.si). Esa web es de la comunidad hispanohablante y
     TODO lo que sube trae audio o subtítulos en español, aunque muchas veces
     sin etiquetar. Así que nunca se descarta un archivo por sus pistas:

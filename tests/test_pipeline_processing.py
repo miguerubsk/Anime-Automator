@@ -34,7 +34,7 @@ class HttpSourceTest(AutomatorTestCase):
         with mock.patch("automator.pipeline.processing.get_with_bypass", return_value=response) as get:
             raw = source.fetch(self.cfg, item)
         get.assert_called_once_with("https://cdn.example/Uno%2003.mkv", self.cfg, stream=True, timeout=60,
-                                    headers=BROWSER_HEADERS)
+                                    headers={**BROWSER_HEADERS, "Referer": "https://web.example/"})
         return raw
 
     def test_downloads_to_tmp(self):

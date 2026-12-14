@@ -74,7 +74,7 @@ class AdminBotTest(QueuedTestCase):
         bot.on_message({"chat": {"id": 100}, "text": "/pausar"})
         self.assertTrue(WorkQueue().view()[2])
         bot.on_message({"chat": {"id": 100}, "text": "/descargar https://otra.web/x"})
-        self.assertIn("No veo una URL válida", bot.replies[-1][1])
+        self.assertIn("No veo en el mensaje la URL de la ficha", bot.replies[-1][1])
         bot.on_message({"chat": {"id": 100}, "text": "/loquesea"})
         self.assertIn("Anime-Automator", bot.replies[-1][1])
 

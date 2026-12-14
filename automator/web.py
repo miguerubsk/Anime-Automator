@@ -9,8 +9,9 @@ import time
 from flask import Flask, current_app, jsonify, request
 
 from .core.config import env, load_config
-from .core.util import is_site_url
+from .core.site import is_site_url
 from .library.anilist import SeasonResolver
+from .library.defaults import LibraryDefaults
 from .library.folders import season_layout
 from .library.naming import folder_safe, name_key, split_season
 from .notify.paths import display_path
@@ -21,7 +22,7 @@ from .pipeline.watches import DriveWatcher, WatchRegistry
 
 log = logging.getLogger("anime-automator")
 
-BAD_URL = ({"status": "bad_url", "error": "se espera una URL de web.example"}, 400)
+BAD_URL = ({"status": "bad_url", "error": "se espera una URL de la web (config site.hosts)"}, 400)
 
 
 def _payload() -> dict:
@@ -100,8 +101,8 @@ def webhook():
     watch_url = payload.get("watch_url", "")
     log.info("Webhook recibido (title): %s", watch_title)
     log.info("Webhook recibido (url): %s", watch_url)
-    if "web.example" not in watch_url:
-        log.info("Ignorando webhook de %s (no es un anime de web.example)", watch_url)
+    if not is_site_url(watch_url):
+        log.info("Ignorando webhook de %s (no es un anime de la web)", watch_url)
         return jsonify({"status": "ignored"}), 200
     return jsonify(enqueue_from_webhook(cfg, watch_title, watch_url)), 200
 
@@ -207,6 +208,35 @@ def watches_poll():
     return jsonify(DriveWatcher().poll(load_config(), w)), 200
 
 
+# ---------------- pistas por defecto de la biblioteca (/audios en Kuro) ----------------
+@_requires_secret
+def library_defaults_status():
+    """Estado de la revisión y animes con el audio japonés / subs en español sin estar por defecto."""
+    return jsonify(LibraryDefaults().overview()), 200
+
+
+@_requires_secret
+def library_defaults_scan():
+    """
+    Revisar la biblioteca en segundo plano: {"force"?: true} vuelve a leer también
+    lo ya revisado. Responde el estado y "result": "started" o "busy" (ya hay otra tarea).
+    """
+    started = LibraryDefaults().start_scan(bool(_payload().get("force")))
+    return jsonify({**LibraryDefaults().overview(), "result": "started" if started else "busy"}), 200
+
+
+@_requires_secret
+def library_defaults_fix():
+    """Arreglar esos animes: {"ids": [id de overview().groups]} o {"all": true}."""
+    payload = _payload()
+    ld = LibraryDefaults()
+    ids = [g["id"] for g in ld.groups()] if payload.get("all") else [str(i) for i in payload.get("ids") or []]
+    if not ids:
+        return jsonify({"status": "bad_request", "error": "no hay animes que arreglar"}), 400
+    started = ld.start_fix(ids)
+    return jsonify({**ld.overview(), "result": "started" if started else "busy"}), 200
+
+
 # ---------------- animes enteros por torrent (los pide Kuro) ----------------
 def _torrent_request():
     payload = _payload()
@@ -262,6 +292,9 @@ ROUTES = (
     ("/watches/poll", "POST", watches_poll),
     ("/torrent/check", "POST", torrent_check),
     ("/torrent/download", "POST", torrent_download),
+    ("/library/defaults", "GET", library_defaults_status),
+    ("/library/defaults/scan", "POST", library_defaults_scan),
+    ("/library/defaults/fix", "POST", library_defaults_fix),
     ("/health", "GET", health),
 )
 

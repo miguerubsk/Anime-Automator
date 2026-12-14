@@ -47,7 +47,7 @@ class NamingTest(unittest.TestCase):
 class SourcesParsingTest(unittest.TestCase):
     def test_tab_labels(self):
         self.assertEqual(parse_tab_label("[ToonsHub][Web 1080p]"), ("ToonsHub", "web", 1080))
-        self.assertEqual(parse_tab_label("[Grupo Ejemplo] [BD 1080p]"), ("Web de Anime", "bd", 1080))
+        self.assertEqual(parse_tab_label("[Grupo Ejemplo] [BD 1080p]"), ("Grupo Ejemplo", "bd", 1080))
         self.assertEqual(parse_tab_label("Web 1080p"), ("", "web", 1080))
         self.assertEqual(parse_tab_label("[Grupo Raro] [SD]"), ("Grupo Raro", "web", None))
 

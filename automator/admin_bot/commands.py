@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from ..core.config import load_config
-from ..core.util import is_site_url
+from ..core.site import is_site_url
 from ..pipeline.enqueue import describe_download_result, download_whole_anime
 from ..pipeline.management import PauseQueue
 from . import views
@@ -24,7 +24,7 @@ URL_RE = re.compile(r"https?://[^\s<>\"]+")
 
 HELP = (
     "🤖 <b>Anime-Automator</b>\n\n"
-    "• Mándame una URL de web.example (o <code>/descargar URL</code>) y encolo todo lo que falte.\n"
+    "• Mándame la URL de la ficha de un anime (o <code>/descargar URL</code>) y encolo todo lo que falte.\n"
     "• /cola — ver y gestionar lo pendiente: eliminar, pausar y cambiar el orden de animes o "
     "capítulos sueltos.\n"
     "• /pausar y /reanudar — toda la cola (lo que se esté descargando termina igualmente).\n"
@@ -97,14 +97,14 @@ class PauseCommand(Command):
 
 @command("/descargar", "/bajar")
 class DownloadCommand(Command):
-    """También se usa con cualquier mensaje que lleve una URL de web.example."""
+    """También se usa con cualquier mensaje que lleve una URL de la web (config site.hosts)."""
 
     def run(self, msg, reply):
         m = URL_RE.search(msg.text)
         url = m.group(0).rstrip(".,)") if m else ""
         if not is_site_url(url):
-            reply("No veo una URL válida de web.example en el mensaje. Ejemplo:\n"
-                  "<code>/descargar https://paste.web.example/?v=1234</code>")
+            reply("No veo en el mensaje la URL de la ficha de un anime de la web. Ejemplo:\n"
+                  "<code>/descargar URL-de-la-ficha</code>")
             return
         reply("📨 Mirando la página, enseguida te digo qué encolo…")
         # en su propio hilo: abrir la página puede tardar hasta ~30 s
@@ -126,7 +126,7 @@ class DownloadCommand(Command):
 def resolve(msg: Message) -> Command | None:
     """La orden que toca para un mensaje, o None si no hay que contestar."""
     cmd = COMMANDS.get(msg.command)
-    if cmd is None and "web.example" in msg.text:
+    if cmd is None and any(is_site_url(u.rstrip(".,)")) for u in URL_RE.findall(msg.text)):
         cmd = COMMANDS["/descargar"]
     if cmd is None and msg.command:
         cmd = COMMANDS["/ayuda"]  # una orden desconocida: la ayuda

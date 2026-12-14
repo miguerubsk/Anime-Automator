@@ -48,7 +48,15 @@ class TrackPolicyTest(unittest.TestCase):
         cmd = Remuxer().command("in.mkv", "out.mkv", SiteTrackPolicy().select(info, CFG))
         self.assertEqual(cmd, ["mkvmerge", "-o", "out.mkv", "--audio-tracks", "1", "--subtitle-tracks", "2",
                                "--track-name", "0:", "--track-name", "1:", "--track-name", "2:", "--title", "",
-                               "--default-track-flag", "1:1", "--default-track-flag", "2:1", "in.mkv"])
+                               "--default-track-flag", "1:1", "--forced-display-flag", "1:0",
+                               "--default-track-flag", "2:1", "--track-order", "0:0,0:1,0:2", "in.mkv"])
+
+    def test_japanese_audio_goes_first(self):
+        """Elfen Lied: el doblaje delante del japonés; hay reproductores que cogen el primer audio."""
+        info = {"tracks": [track(0, "video"), track(1, "audio", "spa"), track(2, "audio", "jpn"),
+                           track(3, "subtitles", "spa")]}
+        cmd = Remuxer().command("in.mkv", "out.mkv", StrictTrackPolicy().select(info, CFG))
+        self.assertEqual(cmd[cmd.index("--track-order") + 1], "0:0,0:2,0:1,0:3")
 
 
     def test_remux_accepts_mkvmerge_warnings_but_not_errors(self):

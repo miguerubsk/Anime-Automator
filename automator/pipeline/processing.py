@@ -20,6 +20,7 @@ from pathlib import Path
 from ..core.config import tmp_dir
 from ..core.errors import DestinationWriteError, SourceContentError
 from ..core.nas import assert_nas_mounted
+from ..core.site import site_referer
 from ..core.netblock import get_with_bypass
 from ..core.util import format_duration, safe_name
 from ..library.folders import Library
@@ -32,12 +33,11 @@ from .replacements import ReplacementDigest
 
 log = logging.getLogger("anime-automator")
 
-# Algunas CDNs (p.ej. cdn.example) devuelven 403 a peticiones sin pinta
+# Algunos servidores de descarga devuelven 403 a peticiones sin pinta
 # de navegador — cabeceras mínimas para evitarlo.
 BROWSER_HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"),
-    "Referer": "https://web.example/",
 }
 
 
@@ -58,7 +58,7 @@ class EpisodeSource(ABC):
 
 
 class HttpSource(EpisodeSource):
-    """Descarga directa del enlace de web.example."""
+    """Descarga directa del enlace de la ficha de la web."""
 
     track_policy = SiteTrackPolicy()
     content_errors_are_ours = True
@@ -69,7 +69,7 @@ class HttpSource(EpisodeSource):
         raw.parent.mkdir(parents=True, exist_ok=True)
         name, ep = item.target["name"], item.episode
         log.info("Descargando %s -> %s", item.url, raw)
-        with get_with_bypass(item.url, cfg, stream=True, timeout=60, headers=BROWSER_HEADERS) as r:
+        with get_with_bypass(item.url, cfg, stream=True, timeout=60, headers={**BROWSER_HEADERS, "Referer": site_referer(cfg)}) as r:
             r.raise_for_status()
             total = int(r.headers.get("Content-Length") or 0)
             done = 0

@@ -1,4 +1,4 @@
-"""Fichas de web.example: pestañas de descarga, enlaces por capítulo y de películas."""
+"""Fichas de la web: pestañas de descarga, enlaces por capítulo y de películas."""
 
 import logging
 import re
@@ -29,13 +29,15 @@ RANK_JAPANESE, RANK_UNKNOWN, RANK_DUB = 0, 1, 2
 
 
 def resolve_link(href: str) -> str:
-    """Enlace real detrás del acortador redirect.web.example y de acortadores intermedios (ouo.io)."""
-    if "redirect.web.example" in href and "#" in href:
-        url = urllib.parse.unquote(href.split("#", 1)[1])
-    else:
-        url = href
+    """
+    Enlace real detrás de los acortadores: el propio de la web lleva la URL real
+    tras "#" (https://redirect.<dominio>/x#https%3A%2F%2F...), y otros (ouo.io)
+    en un parámetro "s=".
+    """
+    fragment = urllib.parse.unquote(href.split("#", 1)[1]) if "#" in href else ""
+    url = fragment if re.match(r"https?://", fragment, re.IGNORECASE) else href
     # Algunos acortadores intermedios (p.ej. ouo.io) llevan la URL real en un
-    # parámetro "s=":  https://ouo.io/qs/XXXX?s=https%3A%2F%2Fanime.cdn.example/...mkv
+    # parámetro "s=":  https://ouo.io/qs/XXXX?s=https%3A%2F%2F<servidor>/...mkv
     # Ojo: la URL real puede llevar "&" sin codificar (la carpeta del servidor
     # para títulos que empiezan por número es "1.Numeros & Simbolos"), así que
     # no vale parse_qs: se coge todo lo que va detrás de "s=" hasta el final.
@@ -52,7 +54,7 @@ def parse_tab_label(label: str):
     """
     (group, source, resolution) de la etiqueta de una pestaña de descarga:
       "[ToonsHub][Web 1080p]"            -> ("ToonsHub", "web", 1080)
-      "[Grupo Ejemplo] [BD 1080p]"          -> ("Web de Anime", "bd", 1080)
+      "[Grupo Ejemplo] [BD 1080p]"       -> ("Grupo Ejemplo", "bd", 1080)
       "[DantalianSubs] [Web HEVC 1080p]" -> ("DantalianSubs", "web", 1080)
       "Web 1080p"                        -> ("", "web", 1080)
       "[Grupo Raro] [SD]"                -> ("Grupo Raro", "web", None)

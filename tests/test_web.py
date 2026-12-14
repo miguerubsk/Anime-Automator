@@ -6,7 +6,7 @@ from unittest import mock
 from tests.helpers import AutomatorTestCase
 
 PASTE = "https://paste.web.example/?v=1"
-BAD_URL = {"status": "bad_url", "error": "se espera una URL de web.example"}
+BAD_URL = {"status": "bad_url", "error": "se espera una URL de la web (config site.hosts)"}
 
 
 class WebApiTestCase(AutomatorTestCase):

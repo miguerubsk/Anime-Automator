@@ -38,7 +38,3 @@ def url_host(url) -> str:
     except ValueError:
         return ""
 
-
-def is_site_url(url: str) -> bool:
-    host = url_host(url)
-    return host == "web.example" or host.endswith(".web.example")

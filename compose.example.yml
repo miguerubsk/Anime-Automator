@@ -30,6 +30,10 @@ services:
       # bot de administración (descargas y gestión de la cola; vacío = desactivado)
       - ADMIN_BOT_TOKEN=${ADMIN_BOT_TOKEN:-}
       - ADMIN_BOT_CHAT_IDS=${ADMIN_BOT_CHAT_IDS:-}
+      # la web de fichas (ver .env)
+      - SITE_HOSTS=${SITE_HOSTS:-}
+      - SITE_TITLE_SUFFIX=${SITE_TITLE_SUFFIX:-}
+      - SITE_REFERER=${SITE_REFERER:-}
       - CONFIG_PATH=/config/config.yaml
       - TZ=Europe/Madrid        # horas de los logs en hora local
     volumes:
@@ -44,7 +48,7 @@ services:
       browser-sockpuppet-chrome:
         condition: service_started
 
-  # Chrome headless para leer las fichas de web.example (protegidas por
+  # Chrome headless para leer las fichas de la web (protegidas por
   # Cloudflare). En config.yaml: sockpuppet_browser_url: "ws://browser-sockpuppet-chrome:3000"
   browser-sockpuppet-chrome:
     image: dgtlmoon/sockpuppetbrowser:latest

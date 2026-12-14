@@ -1,1 +1,1 @@
-"""Fuentes: fichas de web.example, búsquedas en nyaa.si y el navegador headless."""
+"""Fuentes: fichas de la web, búsquedas en nyaa.si y el navegador headless."""

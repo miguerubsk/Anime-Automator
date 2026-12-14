@@ -56,11 +56,16 @@ display_paths:
   - ["/nuevo-pool/", ""]      # /nuevo-pool/Anime/X/07.mkv -> Anime/X/07.mkv
 
 # ------------------------------------------------------------
-# web.example
+# La web de fichas (de dónde salen los enlaces de cada capítulo). Sus datos
+# van en el .env (las mismas variables que usa Kuro).
 # ------------------------------------------------------------
-# Sufijo que change-detection añade al título de la ficha; se quita antes de
-# derivar el nombre de la carpeta.
-site_title_suffix: "- Web de Anime"
+site:
+  hosts: "${SITE_HOSTS}"          # dominios de la web, separados por comas
+  referer: "${SITE_REFERER}"      # opcional: si no, https://<primer dominio>/
+
+# Sufijo que la web añade al título de cada ficha (y que llega en el webhook);
+# se quita antes de derivar el nombre de la carpeta.
+site_title_suffix: "${SITE_TITLE_SUFFIX}"
 
 # Al elegir entre las pestañas de descarga de una ficha:
 #   1. Resolución más alta (hasta max_resolution, si se indica)
@@ -127,7 +132,7 @@ drive_watch:
   enabled: true
   host: "emision.cdn.example"   # qué unidad de drive_mirror.hosts se vigila
   interval_minutes: 10
-  # la web copia los capítulos a la unidad de emisión en tandas a estas horas
+  # La web copia los capítulos a la unidad de emisión en tandas a estas horas
   # (locales); se mira también justo después de cada una (sync_delay_seconds).
   # Los archivos de una tanda llegan entre 0 y ~90 s después de la hora en punto.
   sync_hours: [1, 7, 13, 19]

@@ -10,7 +10,7 @@ de las notificaciones:
 
 Qué hace:
 - /start (cualquier chat): responde con el Chat ID, para configurarlo.
-- Una URL de web.example, o /descargar URL (/bajar URL): encola todo lo
+- La URL de la ficha de un anime, o /descargar URL (/bajar URL): encola todo lo
   que falte de ese anime o película.
 - /cola: gestión de la cola. Ver, eliminar, pausar y reordenar animes
   completos y capítulos sueltos; también los reintentos programados.

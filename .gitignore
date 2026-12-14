@@ -13,6 +13,7 @@ bak-*
 *.bak*
 *.tar.xz
 *.img
+bak*/
 
 # scripts locales
 *.sh

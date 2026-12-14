@@ -21,6 +21,8 @@ anime_root: "{root}/Anime"
 emision_root: "{root}/Emision"
 movies_dirname: "PELICULAS"
 nas_sentinel_file: ""
+site:
+  hosts: "web.example"
 site_title_suffix: "- Web de Anime"
 preferred_group: "Erai-raws"
 sockpuppet_browser_url: "ws://nadie:3000"

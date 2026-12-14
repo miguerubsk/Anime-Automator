@@ -64,10 +64,18 @@ class Remuxer:
         # limpiar también el título general del contenedor mkv
         cmd += ["--title", ""]
         # flags por defecto
+        # por defecto, el japonés; y ningún audio "forzado": muchos reproductores
+        # eligen un doblaje forzado aunque el japonés sea el de por defecto
         for tid in selection.keep_audio_ids:
-            cmd += ["--default-track-flag", f"{tid}:{'1' if tid == selection.jpn_audio_id else '0'}"]
+            cmd += ["--default-track-flag", f"{tid}:{'1' if tid == selection.jpn_audio_id else '0'}",
+                    "--forced-display-flag", f"{tid}:0"]
         for tid in selection.keep_sub_ids:
             cmd += ["--default-track-flag", f"{tid}:{'1' if tid == selection.default_sub_id else '0'}"]
+        # y el japonés el primero de los audios: hay reproductores que ignoran la
+        # marca de "por defecto" y cogen el primer audio
+        order = selection.track_order()
+        if order:
+            cmd += ["--track-order", ",".join(f"0:{tid}" for tid in order)]
         cmd.append(str(src))
         return cmd
 
