@@ -25,3 +25,6 @@ coverage/
 # informes de crapper, dryer y mutator
 .metrics/
 target/
+
+# chuleta de despliegue local (no se sube)
+DESPLIEGUE.md
