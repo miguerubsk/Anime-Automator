@@ -84,6 +84,12 @@ latino_keywords: ["latino", "latin", "es-419", "hispanoamérica", "hispanoameric
 # ------------------------------------------------------------
 # Avisos
 # ------------------------------------------------------------
+# Con Kuro (REQUESTER_CALLBACK_URL), todos los avisos para el administrador
+# (capítulos guardados, carpetas nuevas, reorganizaciones, copias sustituidas,
+# errores...) van por Kuro, con sus frases; este Telegram queda de respaldo
+# (si Kuro no los recibe en 48 h). false = todo por este Telegram.
+notify_via_kuro: true
+
 telegram:
   bot_token: "${TELEGRAM_BOT_TOKEN}"
   chat_id: "${TELEGRAM_CHAT_ID}"

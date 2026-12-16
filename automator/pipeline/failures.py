@@ -17,6 +17,7 @@ Para añadir un caso nuevo basta una clase más en la lista (abierto/cerrado).
 """
 
 import html
+import functools
 import logging
 import random
 import urllib.parse
@@ -138,7 +139,7 @@ class DriveMirrorHandler(FailureHandler):
         log.warning("%s %s: fallaron el enlace y el Drive (%s); reintento en %s",
                     item.title, item.label, ctx.exc, format_duration(delay))
         RetryScheduler().schedule(ctx.item, delay / 3600, item.attempt + 1)
-        report(item.key, "episode_retry",
+        report(item, "episode_retry",
                f"⏳ <b>{item.title}</b> {item.label}: fallaron el enlace y el Drive "
                f"({describe_error(ctx.exc)}). Se reintentará en ~{format_duration(delay)}.",
                notify_if=item.attempt <= 3 or item.attempt % 6 == 0,
@@ -167,7 +168,7 @@ class TemporaryErrorHandler(FailureHandler):
         RetryScheduler().schedule(item, delay / 3600, item.attempt + 1)
         # a partir del 4º intento, para no saturar Telegram en cortes largos,
         # solo se avisa de vez en cuando (el log registra cada intento)
-        report(item.key, "episode_retry",
+        report(item, "episode_retry",
                f"⏳ Error temporal con <b>{item.title}</b> {item.label} (intento {item.attempt}): "
                f"{describe_error(e)}{link_to(item.url)}\n"
                f"Se reintentará en ~{format_duration(delay)}.",
@@ -223,7 +224,7 @@ class RelinkLaterHandler(FailureHandler):
         RetryScheduler().schedule(later, delay / 3600, 1)
         log.info("%s %s sin enlace válido: vuelvo a mirar la ficha en %s (%s/%s)",
                  item.title, item.label, format_duration(delay), relinks + 1, RELINK_MAX)
-        report(item.key, "episode_retry",
+        report(item, "episode_retry",
                f"🔗 <b>{item.title}</b> {item.label}: el enlace no funciona ({describe_error(ctx.exc)})"
                f"{link_to(item.url)} y no hay "
                f"alternativa. Vuelvo a mirar la ficha en ~{format_duration(delay)} ({relinks + 1}/{RELINK_MAX}).",
@@ -235,9 +236,11 @@ class GiveUpHandler(FailureHandler):
     def handle(self, ctx):
         item = ctx.item
         BatchProgress().failed(item.folder, item.episode)
-        report(item.key, "episode_failed",
+        block = functools.cache(BatchProgress().block)   # tiene efectos: una sola vez
+        report(item, "episode_failed",
                lambda: (f"❌ Error procesando <b>{item.title}</b> {item.label}: {describe_error(ctx.exc)}"
-                        f"{link_to(item.url)}{BatchProgress().block()}"),
+                        f"{link_to(item.url)}{block()}"),
+               admin=lambda: {"progress_html": block()},
                error=describe_error(ctx.exc, for_html=False))
         return RELEASED
 

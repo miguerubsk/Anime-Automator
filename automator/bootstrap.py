@@ -6,6 +6,22 @@ import threading
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("anime-automator")
 
+
+class HideSiteSuffix(logging.Filter):
+    """Los logs, sin el sufijo de la web en los títulos (ver core.site.hide_site_suffix)."""
+
+    def filter(self, record):
+        from .core.site import hide_site_suffix
+        msg = record.getMessage()
+        shown = hide_site_suffix(msg)
+        if shown != msg:
+            record.msg, record.args = shown, None
+        return True
+
+
+for _handler in logging.getLogger().handlers:
+    _handler.addFilter(HideSiteSuffix())
+
 _started = False
 _lock = threading.Lock()
 

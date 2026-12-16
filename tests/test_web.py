@@ -48,17 +48,18 @@ class DownloadTest(WebApiTestCase):
         result = {"status": "queued", "name": "Serie", "queued": [1], "available": 1, "have": 0,
                   "folder": self.folder()}
         dl = self.fake("download_whole_anime", return_value=result)
-        notify = self.fake("notify")
+        notify = self.fake("announce")
         r = self.client.post("/download", json={"url": f"  {PASTE} ", "kind": "película", "title": "  ",
                                                 "job_id": ""})
         self.assertEqual((r.status_code, r.get_json()["folder"]), (200, "Anime/Serie"))
         self.assertEqual(dl.call_args.args[1], PASTE)
         self.assertEqual(dl.call_args.kwargs, {"job_id": None, "kind": None, "title": None})
-        self.assertIn("1 capítulo(s) encolados", notify.call_args.args[0])
+        self.assertIn("1 capítulo(s) encolados", notify.call_args.args[1])
+        self.assertEqual(notify.call_args.args[0], "download_summary")
 
     def test_requester_download_is_not_notified(self):
         dl = self.fake("download_whole_anime", return_value={"status": "error"})
-        notify = self.fake("notify")
+        notify = self.fake("announce")
         r = self.client.post("/download", json={"url": PASTE, "kind": "movie", "title": " Peli ", "job_id": 7})
         self.assertEqual(r.get_json(), {"status": "error"})
         self.assertEqual(dl.call_args.kwargs, {"job_id": "7", "kind": "movie", "title": "Peli"})
@@ -66,7 +67,7 @@ class DownloadTest(WebApiTestCase):
 
     def test_nothing_to_say_is_not_notified(self):
         self.fake("download_whole_anime", return_value={"status": "error"})
-        notify = self.fake("notify")
+        notify = self.fake("announce")
         self.client.post("/download", json={"url": PASTE})
         notify.assert_not_called()
 

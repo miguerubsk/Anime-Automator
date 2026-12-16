@@ -13,7 +13,7 @@ import threading
 
 from ..core.singleton import Singleton
 from ..library.quality import Replacement, replacement_notices
-from ..notify.telegram import notify
+from ..notify.announce import announce
 from .registry import InProgress
 
 log = logging.getLogger("anime-automator")
@@ -37,4 +37,4 @@ class ReplacementDigest(metaclass=Singleton):
         with self._lock:
             done = self._by_group.pop(group, [])
         for text in replacement_notices(done):
-            notify(text, cfg)
+            announce("copies_replaced", text, cfg, name=group.rstrip("/").rsplit("/", 1)[-1])

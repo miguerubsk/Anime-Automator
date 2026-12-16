@@ -33,7 +33,7 @@ from ..core.persistence import JsonStore
 from ..core.singleton import Singleton
 from ..media.mkv import mkv_track_info
 from ..media.tracks import JAPANESE, SPANISH, UNTAGGED_LANGS, SpanishClassifier, lang_of
-from ..notify.telegram import notify
+from ..notify.announce import announce
 
 log = logging.getLogger("anime-automator")
 
@@ -239,7 +239,8 @@ class LibraryDefaults(metaclass=Singleton):
             target(*args)
         except Exception:
             log.exception("Fallo en la revisión de pistas por defecto")
-            notify("⚠️ La revisión de pistas por defecto de la biblioteca ha fallado (ver el log).")
+            announce("library_check_failed",
+                     "⚠️ La revisión de pistas por defecto de la biblioteca ha fallado (ver el log).")
         finally:
             with self._lock:
                 self.task["running"] = False
@@ -309,11 +310,13 @@ class LibraryDefaults(metaclass=Singleton):
         groups = self.groups()
         bad = sum(g["files"] for g in groups)
         log.info("Revisión de pistas por defecto terminada: %s archivos mal en %s animes", bad, len(groups))
-        notify(f"🎧 Revisión de la biblioteca terminada: <b>{bad}</b> archivos de <b>{len(groups)}</b> "
-               f"animes sin el audio japonés (primero y por defecto) / subtítulos en español por defecto. "
-               f"Elige cuáles arreglar con /audios en Kuro." if bad else
-               "🎧 Revisión de la biblioteca terminada: todo tiene el audio japonés y los subtítulos "
-               "en español por defecto.")
+        announce("library_check_done",
+                 f"🎧 Revisión de la biblioteca terminada: <b>{bad}</b> archivos de <b>{len(groups)}</b> "
+                 f"animes sin el audio japonés (primero y por defecto) / subtítulos en español por defecto. "
+                 f"Elige cuáles arreglar con /audios en Kuro." if bad else
+                 "🎧 Revisión de la biblioteca terminada: todo tiene el audio japonés y los subtítulos "
+                 "en español por defecto.",
+                 bad=bad, animes=len(groups), checked=len(self._files))
 
     # ---------------- arreglo ----------------
     def _fix(self, ids: set):
@@ -346,7 +349,7 @@ class LibraryDefaults(metaclass=Singleton):
         msg = f"🎧 Pistas por defecto arregladas en <b>{fixed}</b> de {len(todo)} archivos."
         if failed:
             msg += f" Fallaron {len(failed)} (ver el log)."
-        notify(msg)
+        announce("library_fix_done", msg, fixed=fixed, total=len(todo), failed=len(failed))
 
 
 def _q(s: str) -> str:

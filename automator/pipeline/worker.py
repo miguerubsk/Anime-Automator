@@ -6,6 +6,7 @@ descarga el siguiente. Cola de 1: como mucho uno esperando y otro copiándose
 (si el colocador va atrasado, el worker espera; no se acumulan remuxes en tmp).
 """
 
+import functools
 import logging
 import queue
 import time
@@ -16,7 +17,7 @@ from ..core.config import load_config
 from ..core.errors import DestinationWriteError
 from ..core.nas import assert_nas_mounted
 from ..core.singleton import Singleton
-from ..notify.telegram import notify
+from ..notify.announce import announce
 from ..sources.site import alternative_link
 from .failures import RELEASED, FailureContext, handle_failure
 from .model import WorkItem
@@ -62,9 +63,10 @@ class Finisher(metaclass=Singleton):
         if not item.is_movie:
             WatchRegistry().episode_done(item.target.get("page_url"), item.folder, item.episode)
         BatchProgress().done(item.folder, item.episode)
-        report(item.key, "episode_done",
-               lambda: f"✅ <b>{item.title}</b> - {item.label} procesado y guardado en:\n{dest}"
-                       f"{BatchProgress().block()}",
+        block = functools.cache(BatchProgress().block)   # tiene efectos: una sola vez
+        report(item, "episode_done",
+               lambda: f"✅ <b>{item.title}</b> - {item.label} procesado y guardado en:\n{dest}{block()}",
+               admin=lambda: {"path": str(dest), "progress_html": block()},
                source="site")
 
     def finish_safely(self, cfg, item, **kwargs):
@@ -128,7 +130,8 @@ class Worker(BackgroundLoop, metaclass=Singleton):
             log.error("🚨 %s — %s cap. %s se reintentará en 5 min", e, item.title, item.episode)
             if time.time() - self._last_nas_alert > NAS_ALERT_EVERY_SECONDS:
                 self._last_nas_alert = time.time()
-                notify(f"🚨 {e}\nLos capítulos pendientes se reintentarán cada 5 min.", cfg)
+                announce("nas_down", f"🚨 {e}\nLos capítulos pendientes se reintentarán cada 5 min.", cfg,
+                         error=str(e))
             RetryScheduler().schedule(item, NAS_RETRY_HOURS, item.attempt)
             return False
 

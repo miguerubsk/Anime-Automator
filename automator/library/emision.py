@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..core.config import load_config
 from ..core.nas import NasShell
-from ..notify.telegram import notify
+from ..notify.announce import announce
 
 log = logging.getLogger("anime-automator")
 
@@ -61,13 +61,15 @@ class EmisionLinker:
                     return
                 self._warned.add(name)
             manual_cmd = f"ln -s {shlex.quote(rel)} {shlex.quote(nas_link)}"
-            notify(f"⚠️ No se pudo crear el enlace de emisión de <b>{name}</b>: {e}. "
-                   f"Créalo a mano en el NAS: <code>{manual_cmd}</code>", self.cfg)
+            announce("emision_link_failed",
+                     f"⚠️ No se pudo crear el enlace de emisión de <b>{name}</b>: {e}. "
+                     f"Créalo a mano en el NAS: <code>{manual_cmd}</code>", self.cfg,
+                     name=name, error=str(e), command=manual_cmd)
             return
         self._remember(name)
         if created:
             log.info("Symlink de emisión creado en la NAS: %s -> %s", nas_link, rel)
-            notify(f"🔗 Enlace de emisión creado: <b>{name}</b>", self.cfg)
+            announce("emision_link", f"🔗 Enlace de emisión creado: <b>{name}</b>", self.cfg, name=name)
         else:
             log.info("El enlace de emisión de %s ya existía en la NAS (por SMB aún no se ve)", name)
 

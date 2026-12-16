@@ -15,7 +15,7 @@ from ..library.anilist import SeasonResolver, page_facts
 from ..library.folders import Library
 from ..library.movies import MovieLibrary, already_have_movie, looks_like_movie_title, movie_other_copies
 from ..library.naming import strip_site_suffix
-from ..notify.telegram import notify
+from ..notify.announce import announce
 from ..sources.site import SitePage, TabRanking
 from .jobs import JobTracker
 from .model import WorkItem, work_key
@@ -57,7 +57,7 @@ class EnqueueRequest:
         if self.notify_fn is not None:
             self.notify_fn(msg)
         elif self.job_id is None:
-            notify(msg, cfg)
+            announce("enqueue_error", msg, cfg, title=self.watch_title)
 
 
 class Enqueuer:

@@ -1,5 +1,6 @@
 """Fallback de nyaa.si: el torrent se baja con Transmission y se procesa al completarse."""
 
+import functools
 import logging
 import threading
 import time
@@ -192,8 +193,7 @@ class TorrentTracker(BackgroundLoop, metaclass=Singleton):
                           f"el torrent \"{tracked.nyaa_title}\" no se completó a tiempo",
                           lambda: f"❌ (nyaa.si) El torrent de <b>{item.title}</b> Capítulo "
                                   f"{item.episode:02d} lleva demasiado tiempo sin completarse "
-                                  f"(\"{tracked.nyaa_title}\"). Se elimina y se descarta."
-                                  f"{BatchProgress().block()}")
+                                  f"(\"{tracked.nyaa_title}\"). Se elimina y se descarta.")
             return False
         return True
 
@@ -205,12 +205,14 @@ class TorrentTracker(BackgroundLoop, metaclass=Singleton):
             log.exception("Fallo procesando el resultado del torrent %s", torrent_hash)
             self._give_up(client, torrent_hash, tracked, "falló el procesado", f"(nyaa.si) {e}",
                           lambda err=e: f"❌ (nyaa.si) Error procesando <b>{item.title}</b> "
-                                        f"{item.label}: {err}{BatchProgress().block()}")
+                                        f"{item.label}: {err}")
             return False
         BatchProgress().done(item.folder, item.episode)
-        report(item.key, "episode_done",
+        block = functools.cache(BatchProgress().block)   # tiene efectos: una sola vez
+        report(item, "episode_done",
                lambda: f"✅ (nyaa.si) <b>{item.title}</b> - {item.label} "
-                       f"procesado y guardado en:\n{dest}{BatchProgress().block()}",
+                       f"procesado y guardado en:\n{dest}{block()}",
+               admin=lambda: {"path": str(dest), "progress_html": block()},
                source="nyaa")
         self.mark_processed(tracked)
         Completed().add(item.key)
@@ -223,7 +225,9 @@ class TorrentTracker(BackgroundLoop, metaclass=Singleton):
     def _give_up(self, client, torrent_hash, tracked: TrackedTorrent, why: str, error: str, message):
         item = tracked.item
         BatchProgress().failed(item.folder, item.episode)
-        report(item.key, "episode_failed", message, error=error)
+        block = functools.cache(BatchProgress().block)
+        report(item, "episode_failed", lambda: (message() if callable(message) else message) + block(),
+               admin=lambda: {"progress_html": block()}, error=error)
         InProgress().discard(item.key)
         ReplacementDigest().flush_if_idle(load_config(), item.group)
         Transmission.remove(client, torrent_hash, why)
@@ -257,7 +261,7 @@ class NyaaFallback:
         _client, torrent = Transmission.add(self.cfg, link)
         TorrentTracker().track(torrent.hashString, TrackedTorrent(item, nyaa_title))
         reason_text = f" Motivo: {reason}." if reason else ""
-        report(item.key, "episode_fallback",
+        report(item, "episode_fallback",
                f"🔄 La fuente de la web no sirvió para <b>{item.title}</b> Capítulo {ep:02d}.{reason_text} "
                f"Usando fallback de nyaa.si: \"{nyaa_title}\". Se procesará solo cuando termine de descargar.",
                notify_if=self.cfg["nyaa_fallback"].get("notify_on_use", True),

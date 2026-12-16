@@ -10,6 +10,7 @@ Ni su dominio ni sus URLs están en el código: vienen de config.yaml (sección
 """
 
 import os
+import re
 
 from .config import load_config
 from .util import url_host
@@ -42,3 +43,18 @@ def site_referer(cfg: dict | None = None) -> str:
     hosts = site_hosts(cfg)
     return f"https://{hosts[0]}/" if hosts else ""
 
+
+
+def hide_site_suffix(text: str, cfg: dict | None = None) -> str:
+    """
+    El texto sin el sufijo que la web añade a los títulos de sus fichas
+    (site_title_suffix). Solo para lo que se muestra (avisos, Kuro, logs): el
+    título completo sigue siendo el dato con el que se elige la carpeta.
+    """
+    if not text:
+        return text
+    try:
+        suffix = ((cfg if cfg is not None else load_config()).get("site_title_suffix") or "").strip()
+    except Exception:   # sin configuración (p. ej. al arrancar): tal cual
+        return text
+    return re.sub(r"\s*" + re.escape(suffix), "", text) if suffix else text

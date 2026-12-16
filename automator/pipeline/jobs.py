@@ -28,12 +28,15 @@ from ..core.background import BackgroundLoop
 from ..core.config import env
 from ..core.persistence import JsonStore
 from ..core.singleton import Singleton
+from ..core.site import hide_site_suffix
 from ..notify.paths import display_path
 from ..notify.telegram import notify
 
 log = logging.getLogger("anime-automator")
 
 OUTBOX_MAX_AGE_SECONDS = 48 * 3600
+ADMIN_JOB = "admin"                      # avisos para el administrador (notify/announce.py)
+PATH_FIELDS = ("path", "folder", "error")
 FINAL_EVENTS = ("episode_done", "episode_failed")
 
 
@@ -75,6 +78,8 @@ class Outbox:
         self._cond = threading.Condition()
 
     def append(self, payload: dict):
+        # lo que ve Kuro (y luego cada usuario), sin el sufijo de la web en los títulos
+        payload = {k: hide_site_suffix(v) if isinstance(v, str) else v for k, v in payload.items()}
         with self._cond:
             self._items.append(payload)
             self.store.save(self._items)
@@ -188,6 +193,17 @@ class JobTracker(metaclass=Singleton):
                                failed=len(job.failed), total=job.total)
             self._save_locked()
 
+    def admin_notice(self, event: str, text: str, **data):
+        """
+        Un aviso para el administrador (job_id "admin", ver notify/announce.py):
+        los datos para las frases de Kuro y `text`, el aviso de siempre, de
+        respaldo. Las rutas y errores van como las ve el usuario.
+        """
+        shown = {k: display_path(v, keep_code=False) if isinstance(v, str) and k in PATH_FIELDS else v
+                 for k, v in data.items()}
+        self.outbox.append({"job_id": ADMIN_JOB, "event": event, **shown, "text": display_path(text),
+                            "_queued_at": time.time()})
+
     def _emit(self, job: Job, event: str, **data):
         if data.get("error"):
             data["error"] = display_path(data["error"], keep_code=False)
@@ -280,8 +296,12 @@ class CallbackSender(BackgroundLoop, metaclass=Singleton):
         if not delivered:
             log.error("Evento para requester-bot descartado tras %s h sin poder entregarse: %s",
                       OUTBOX_MAX_AGE_SECONDS // 3600, payload)
+            # los avisos al administrador, tal cual, por el Telegram propio
+            if payload.get("job_id") == ADMIN_JOB:
+                notify(payload.get("text") or f"Aviso perdido: {payload['event']}")
+                return
             # fallos y finales no se pueden perder en silencio: van al Telegram propio
-            # (los observados ya se avisaron por ahí)
+            # (los observados ya se avisaron a Kuro y al administrador)
             if not payload.get("watch_url") and payload["event"] in ("episode_failed", "job_complete"):
                 notify(f"⚠️ requester-bot no responde. Evento perdido de <b>{payload.get('name')}</b>: "
                        f"{payload['event']} {payload.get('episode', '')} {payload.get('error', '')}")

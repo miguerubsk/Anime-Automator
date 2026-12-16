@@ -4,7 +4,7 @@ import logging
 import time
 
 from ..core.config import load_config, tmp_dir
-from ..notify.telegram import notify
+from ..notify.announce import announce
 from .model import WorkItem
 from .pending import PendingStore
 from .registry import InProgress
@@ -49,8 +49,9 @@ def restore_pending_work():
         n_queue += _restore_queue(records, order, set(data.get("paused", [])))
         pending.persist()
         log.info("Cola recuperada tras reinicio: %s encolados, %s reintentos diferidos", n_queue, n_retry)
-        notify(f"♻️ Reinicio: se recuperan {n_queue} capítulos pendientes"
-               + (f" y {n_retry} reintentos programados" if n_retry else ""), load_config())
+        announce("restart_recovered", f"♻️ Reinicio: se recuperan {n_queue} capítulos pendientes"
+                 + (f" y {n_retry} reintentos programados" if n_retry else ""), load_config(),
+                 queued=n_queue, retries=n_retry)
     except Exception:
         log.exception("No se pudo recuperar la cola de pendientes")
 

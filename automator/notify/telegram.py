@@ -7,6 +7,7 @@ import requests
 
 from ..core.config import load_config
 from ..core.singleton import Singleton
+from ..core.site import hide_site_suffix
 from .paths import display_path
 
 log = logging.getLogger("anime-automator")
@@ -48,6 +49,7 @@ class TelegramApi:
 
     @staticmethod
     def _message_params(text: str, keyboard=None, preview: bool | None = None) -> dict:
+        text = hide_site_suffix(text)
         if len(text) > MAX_MESSAGE_LEN:
             text = text[:MAX_MESSAGE_LEN - 6] + "\n[…]"
         params = {"text": text, "parse_mode": "HTML"}

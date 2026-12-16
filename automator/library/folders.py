@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..core.config import load_config
 from ..core.singleton import Singleton
-from ..notify.telegram import notify
+from ..notify.announce import announce
 from . import files
 from .anilist import SeasonResolver, page_facts, split_title
 from .emision import EmisionLinker
@@ -204,10 +204,12 @@ class Library(metaclass=Singleton):
         base_folder, name = spot.base_folder, spot.base_folder.name
         if is_new:
             base_folder.mkdir(parents=True, exist_ok=True)
-            notify(f"📁 Carpeta nueva creada automáticamente: <b>{name}</b> "
-                   f"(a partir del título: \"{watch_title}\"). Revisa que el nombre sea "
-                   f"correcto — si no lo es, renómbrala a mano y añade un override en "
-                   f"config.yaml para que no se vuelva a crear mal.", cfg)
+            announce("folder_created",
+                     f"📁 Carpeta nueva creada automáticamente: <b>{name}</b> "
+                     f"(a partir del título: \"{watch_title}\"). Revisa que el nombre sea "
+                     f"correcto — si no lo es, renómbrala a mano y añade un override en "
+                     f"config.yaml para que no se vuelva a crear mal.", cfg,
+                     name=name, title=watch_title, path=str(base_folder))
 
         if link_emision:
             EmisionLinker(cfg).ensure(name, base_folder)
@@ -259,11 +261,15 @@ class Library(metaclass=Singleton):
             moved, clashes = move_loose_episodes(loose, t1)
         if moved:
             log.info("Reorganizado %s: %s capítulo(s) de la raíz a %s", base_folder.name, moved, t1.name)
-            notify(f"🗂️ Reorganizado <b>{base_folder.name}</b>: {moved} capítulo(s) sueltos "
-                   f"de la raíz movidos a '{t1.name}', porque ya hay más temporadas.", cfg)
+            announce("folder_reorganized",
+                     f"🗂️ Reorganizado <b>{base_folder.name}</b>: {moved} capítulo(s) sueltos "
+                     f"de la raíz movidos a '{t1.name}', porque ya hay más temporadas.", cfg,
+                     name=base_folder.name, moved=moved, season=t1.name)
         if clashes:
-            notify(f"⚠️ <b>{base_folder.name}</b>: {', '.join(clashes)} están a la vez en la raíz y "
-                   f"en '{t1.name}'. No he movido esos: revísalos a mano.", cfg)
+            announce("folder_clash",
+                     f"⚠️ <b>{base_folder.name}</b>: {', '.join(clashes)} están a la vez en la raíz y "
+                     f"en '{t1.name}'. No he movido esos: revísalos a mano.", cfg,
+                     name=base_folder.name, files=", ".join(clashes), season=t1.name)
         return moved
 
     def _warn_unknown_season(self, cfg: dict, base_folder: Path, t1: Path, loose: list[Path]):
@@ -272,9 +278,11 @@ class Library(metaclass=Singleton):
             return
         self._organize_warned.add(base_folder.name)
         names = ", ".join(f.name for f in loose[:6]) + ("…" if len(loose) > 6 else "")
-        notify(f"⚠️ <b>{base_folder.name}</b> tiene capítulos sueltos en la raíz ({names}) "
-               f"y además una '{t1.name}' con capítulos. No sé de qué temporada son: "
-               f"no los muevo, revísalos a mano.", cfg)
+        announce("folder_loose",
+                 f"⚠️ <b>{base_folder.name}</b> tiene capítulos sueltos en la raíz ({names}) "
+                 f"y además una '{t1.name}' con capítulos. No sé de qué temporada son: "
+                 f"no los muevo, revísalos a mano.", cfg,
+                 name=base_folder.name, files=names, season=t1.name)
 
 
 @dataclass

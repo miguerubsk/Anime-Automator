@@ -15,7 +15,7 @@ from .library.defaults import LibraryDefaults
 from .library.folders import season_layout
 from .library.naming import folder_safe, name_key, split_season
 from .notify.paths import display_path
-from .notify.telegram import notify
+from .notify.announce import announce
 from .pipeline.enqueue import check_library, describe_download_result, download_whole_anime, enqueue_from_webhook
 from .pipeline.torrent_requests import TorrentRequest
 from .pipeline.watches import DriveWatcher, WatchRegistry
@@ -121,7 +121,8 @@ def download_all():
     if job_id is None:  # las peticiones de requester-bot las notifica el propio bot
         msg = describe_download_result(result)
         if msg:
-            notify(msg, cfg)
+            announce("download_summary", msg, cfg, name=result.get("name") or "", status=result.get("status"),
+                     queued=len(result.get("queued") or []))
     return jsonify(_shown(result, cfg)), 200
 
 
