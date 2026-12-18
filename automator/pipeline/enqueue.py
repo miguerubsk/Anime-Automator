@@ -39,7 +39,8 @@ class EnqueueRequest:
 
     def __init__(self, watch_url: str, watch_title: str = "", link_emision: bool = True, priority: int = 0,
                  job_id=None, kind: str | None = None, title_hint: str | None = None,
-                 notify_fn: Callable[[str], None] | None = None, dry_run: bool = False, watch: bool = False):
+                 notify_fn: Callable[[str], None] | None = None, dry_run: bool = False, watch: bool = False,
+                 quiet: bool = False):
         self.watch_url = watch_url
         self.watch_title = watch_title
         self.link_emision = link_emision
@@ -50,6 +51,7 @@ class EnqueueRequest:
         self.notify_fn = notify_fn
         self.dry_run = dry_run
         self.watch = watch   # viene del webhook: se avisa también a requester-bot (trabajo observado)
+        self.quiet = quiet   # lectura periódica (vigilante): sin «nada nuevo» en el log
 
     def report_error(self, msg: str, cfg: dict):
         if self.dry_run:
@@ -110,7 +112,7 @@ class Enqueuer:
         if not links:
             return self._fail(req, "no_tab_found",
                               f"❌ No se pudo identificar ninguna pestaña de descarga válida para <b>{watch_title}</b>")
-        return self._series(req, page.text, watch_title, links)
+        return self._series(req, page.text, watch_title, links, quiet=req.quiet)
 
     def run_links(self, req: EnqueueRequest, links: dict[int, str]) -> dict:
         """

@@ -76,16 +76,19 @@ class PollTest(AutomatorTestCase):
             "watch_url": "https://paste.web.example/?v=8153", "schedule": {"weekday": 6, "start_min": 0, "hours": 48},
             "title": "Shinja Zero no Megami-sama to Hajimeru Isekai Kouryaku - Web de Anime"}])[0]
 
-    def poll(self, files, run_links=None, page=None):
+    THURSDAY = __import__("datetime").datetime(2026, 11, 26, 12, 0)   # fuera de su ventana (dom 00:00 + 48 h)
+
+    def poll(self, files, run_links=None, page=None, when=None):
         from automator.pipeline import watches
-        from automator.pipeline.watches import DriveWatcher
+        from automator.pipeline.watches import DriveWatcher, Watch
         cfg = {**self.cfg, **CFG, "site_title_suffix": "- Web de Anime"}
-        with mock.patch.object(watches.DriveMirror, "list_dirs",
+        with mock.patch.object(Watch, "now", return_value=when or self.THURSDAY), \
+             mock.patch.object(watches.DriveMirror, "list_dirs",
                                return_value=["Otra Serie", "Shinja Zero no Megami-sama to Hajimeru Isekai Kouryaku"]), \
              mock.patch.object(watches.DriveMirror, "list_recent_files", return_value=files) as lr, \
              mock.patch("automator.pipeline.enqueue.Enqueuer.run_links",
                         return_value=run_links or {"status": "nothing_new"}) as rl, \
-             mock.patch("automator.pipeline.enqueue.enqueue_from_webhook",
+             mock.patch("automator.pipeline.enqueue.Enqueuer.run",
                         return_value=page or {"status": "nothing_new"}) as wh, \
              mock.patch("automator.pipeline.watches.load_config", return_value=cfg):
             result = DriveWatcher().poll(cfg, self.w)
@@ -148,6 +151,45 @@ class PollTest(AutomatorTestCase):
             self.assertIsNone(dw.find_folder(mirror, "drive-emision:", self.w, HOST))
             fetch.assert_called_once()
 
+    def test_reads_the_page_in_the_airing_window(self):
+        """La ficha se actualiza antes que el Drive: en la ventana se lee cada 15 min."""
+        from datetime import datetime
+        sunday = datetime(2026, 11, 22, 18, 0)
+        _, _, _, page = self.poll([], when=sunday, page={"status": "queued", "queued": [25]})
+        req = page.call_args.args[0]
+        self.assertEqual((req.watch_url, req.quiet, req.watch), (self.w.watch_url, True, True))
+        req.report_error("la web no responde", self.cfg)          # sin avisos: solo al log
+        self.assertEqual(self.sent, [])
+        _, _, _, page = self.poll([], when=sunday)                  # al rato: aún no toca
+        page.assert_not_called()
+        self.w.page_kicked_at -= 16 * 60
+        _, _, _, page = self.poll([], when=sunday)                  # pasados 15 min, otra vez
+        page.assert_called_once()
+
+    def test_after_the_window_the_page_is_read_every_hour(self):
+        """Las dos fuentes hasta que llega: pasada la ventana, la ficha cada hora."""
+        _, _, _, page = self.poll([])
+        page.assert_called_once()
+        self.w.page_kicked_at -= 30 * 60
+        _, _, _, page = self.poll([])
+        page.assert_not_called()
+        self.w.page_kicked_at -= 31 * 60
+        _, _, _, page = self.poll([])
+        page.assert_called_once()
+
+    def test_unscheduled_watch_reads_the_page_every_two_hours(self):
+        from automator.pipeline.watches import WatchRegistry
+        self.w = WatchRegistry().replace([{"watch_url": "https://paste.web.example/?v=22",
+                                           "title": "Shinja Zero no Megami-sama to Hajimeru Isekai Kouryaku"}])[0]
+        _, _, _, page = self.poll([])
+        page.assert_called_once()
+        self.w.page_kicked_at -= 60 * 60
+        _, _, _, page = self.poll([])
+        page.assert_not_called()
+        self.w.page_kicked_at -= 61 * 60
+        _, _, _, page = self.poll([])
+        page.assert_called_once()
+
     def test_state_is_saved(self):
         from automator.core.singleton import Singleton
         from automator.pipeline.watches import WatchRegistry
@@ -201,15 +243,28 @@ class WeeklyPauseTest(AutomatorTestCase):
             WatchRegistry().episode_done(self.w.watch_url, str(self.folder), ep)
         return datetime.fromtimestamp(self.w.done_until) if self.w.done_until else None
 
-    def test_pauses_until_window_end(self):
+    def test_pauses_until_next_airing(self):
         from datetime import datetime
-        # domingo 22/11/2026 a las 20:30, dentro de la ventana (dom 17:00 + 48 h)
-        self.assertEqual(self.done(3, datetime(2026, 11, 22, 20, 30)), datetime(2026, 11, 24, 17, 0))
+        # domingo 22/11/2026 a las 20:30 (se emite los domingos a las 17:00): hasta el domingo siguiente
+        self.assertEqual(self.done(3, datetime(2026, 11, 22, 20, 30)), datetime(2026, 11, 29, 17, 0))
 
-    def test_old_episode_or_outside_window_does_not_pause(self):
+    def test_late_episode_still_pauses_until_next_airing(self):
+        """Dark Summoner: se emite el domingo y los subtítulos llegan al Drive el jueves."""
+        from datetime import datetime
+        self.assertEqual(self.done(3, datetime(2026, 11, 26, 1, 0)), datetime(2026, 11, 29, 17, 0))
+
+    def test_old_episode_does_not_pause(self):
         from datetime import datetime
         self.assertIsNone(self.done(2, datetime(2026, 11, 22, 20, 30)))   # atrasado: falta el de la semana
-        self.assertIsNone(self.done(3, datetime(2026, 11, 26, 12, 0)))    # jueves: fuera de la ventana
+
+    def test_polls_outside_the_window_until_the_episode_arrives(self):
+        from automator.pipeline.watches import DriveWatcher
+        cfg = {**self.cfg, **CFG}
+        with mock.patch("automator.pipeline.watches.load_config", return_value=cfg), \
+             mock.patch.object(DriveWatcher, "poll") as poll, \
+             mock.patch("automator.pipeline.watches.time.sleep"):
+            DriveWatcher().step()      # sea el día que sea: no hay pausa, así que se mira
+        poll.assert_called_once()
 
     def test_unknown_anime_is_ignored(self):
         from automator.pipeline.watches import WatchRegistry
@@ -247,10 +302,10 @@ class WeeklyPauseTest(AutomatorTestCase):
         with mock.patch.object(Watch, "now", return_value=sunday_night), \
              mock.patch.object(watches.DriveMirror, "list_dirs", return_value=["Serie"]), \
              mock.patch.object(watches.DriveMirror, "list_recent_files", return_value=files), \
-             mock.patch("automator.pipeline.enqueue.enqueue_from_webhook", return_value={"status": "nothing_new"}), \
+             mock.patch("automator.pipeline.enqueue.Enqueuer.run", return_value={"status": "nothing_new"}), \
              mock.patch("automator.pipeline.watches.load_config", return_value=cfg):
             DriveWatcher().poll(cfg, self.w)
-        self.assertEqual(datetime.fromtimestamp(self.w.done_until), datetime(2026, 11, 24, 17, 0))
+        self.assertEqual(datetime.fromtimestamp(self.w.done_until), datetime(2026, 11, 29, 17, 0))
 
     def test_poll_does_not_pause_if_saved_before_upload(self):
         import os
@@ -263,7 +318,7 @@ class WeeklyPauseTest(AutomatorTestCase):
         with mock.patch.object(Watch, "now", return_value=datetime(2026, 11, 22, 21, 0)), \
              mock.patch.object(watches.DriveMirror, "list_dirs", return_value=["Serie"]), \
              mock.patch.object(watches.DriveMirror, "list_recent_files", return_value=files), \
-             mock.patch("automator.pipeline.enqueue.enqueue_from_webhook", return_value={"status": "nothing_new"}), \
+             mock.patch("automator.pipeline.enqueue.Enqueuer.run", return_value={"status": "nothing_new"}), \
              mock.patch("automator.pipeline.watches.load_config", return_value=cfg):
             DriveWatcher().poll(cfg, self.w)
         self.assertEqual(self.w.done_until, 0.0)
@@ -288,3 +343,22 @@ class SyncTimingTest(AutomatorTestCase):
         from automator.pipeline.watches import DriveWatcher
         s = DriveWatcher.settings({"drive_watch": {"enabled": True, "interval_minutes": 10, "sync_hours": [19]}})
         self.assertEqual(DriveWatcher.sleep_seconds(s, datetime(2026, 11, 26, 18, 55)), 420)   # 19:02
+
+
+class ScheduleChangeTest(AutomatorTestCase):
+    def test_new_window_cuts_a_longer_pause(self):
+        """Ranma: estaba sin ventana (pausa de 6 días); al darle su ventana del sábado, se mira el sábado."""
+        from datetime import datetime
+        from automator.pipeline.watches import Watch, WatchRegistry
+        url = "https://paste.web.example/?v=8083"
+        WatchRegistry().replace([{"watch_url": url, "title": "Ranma"}])
+        friday = datetime(2026, 12, 18, 10, 37)
+        WatchRegistry().get(url).done_until = datetime(2026, 12, 23, 18, 46).timestamp()
+        with mock.patch.object(Watch, "now", return_value=friday):
+            w = WatchRegistry().replace([{"watch_url": url, "title": "Ranma",
+                                          "schedule": {"weekday": 5, "start_min": 16 * 60, "hours": 24}}])[0]
+        self.assertEqual(datetime.fromtimestamp(w.done_until), datetime(2026, 12, 19, 16, 0))
+        with mock.patch.object(Watch, "now", return_value=friday):   # misma ventana: la pausa no cambia
+            w = WatchRegistry().replace([{"watch_url": url, "title": "Ranma",
+                                          "schedule": {"weekday": 5, "start_min": 16 * 60, "hours": 24}}])[0]
+        self.assertEqual(datetime.fromtimestamp(w.done_until), datetime(2026, 12, 19, 16, 0))

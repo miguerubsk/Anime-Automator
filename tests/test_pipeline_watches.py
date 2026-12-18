@@ -85,7 +85,7 @@ class PollTest(WatchCase):
              mock.patch.object(watches.DriveMirror, "list_recent_files", **listing), \
              mock.patch("automator.pipeline.enqueue.Enqueuer.run_links",
                         return_value=run_links or {"status": "nothing_new"}) as rl, \
-             mock.patch("automator.pipeline.enqueue.enqueue_from_webhook",
+             mock.patch("automator.pipeline.enqueue.Enqueuer.run",
                         return_value=page or {"status": "nothing_new"}) as wh:
             result = DriveWatcher().poll(cfg or self.cfg_drive, self.w)
         return result, rl, wh
@@ -97,17 +97,23 @@ class PollTest(WatchCase):
         self.assertIn("otro.host", result["error"])
         self.assertEqual(self.w.last_status, "no_drive")
 
+    def test_without_drive_folder_the_page_is_still_read(self):
+        with self.assertLogs("anime-automator", "WARNING"):
+            result, _, page = self.poll(folder=None, page={"status": "queued", "queued": [3]})
+        page.assert_called_once()
+        self.assertEqual((result["status"], result["queued"]), ("queued", [3]))
+
     def test_no_folder_is_warned_once(self):
         with self.assertLogs("anime-automator", "WARNING"):
-            self.assertEqual(self.poll(folder=None)[0], {"status": "no_folder"})
+            self.assertEqual(self.poll(folder=None)[0]["status"], "no_folder")
         with mock.patch("automator.pipeline.watches.log") as log:
-            self.assertEqual(self.poll(folder=None)[0], {"status": "no_folder"})
+            self.assertEqual(self.poll(folder=None)[0]["status"], "no_folder")
         log.warning.assert_not_called()
 
     def test_drive_error(self):
         from automator.sources.drive import DriveError
         result, rl, _ = self.poll(list_files=DriveError("rclone"))
-        self.assertEqual(result, {"status": "drive_error", "error": "rclone"})
+        self.assertEqual((result["status"], result["error"]), ("drive_error", "rclone"))
         rl.assert_not_called()
 
     def test_drive_and_page_results_are_merged(self):
@@ -117,10 +123,12 @@ class PollTest(WatchCase):
                                    page={"status": "queued", "queued": [8, 7]})
         self.assertEqual((result["status"], result["queued"], result["page"], result["drive_episodes"]),
                          ("queued", [7, 8], "queued", [7]))
-        wh.assert_called_once_with(self.cfg_drive, TITLE, self.w.watch_url)
+        req = wh.call_args.args[0]
+        self.assertEqual((req.watch_title, req.watch_url, req.quiet), (TITLE, self.w.watch_url, True))
 
     def test_old_unnumbered_file_does_not_read_the_page(self):
         files = [f("[Puya][Web 1080p]/X - 08.mkv", "2020-01-01T00:00:00Z"), {"Path": "T/raro.mkv", "Name": "raro.mkv"}]
+        self.w.page_kicked_at = time.time()        # la lectura periódica de la ficha ya se hizo
         result, _, wh = self.poll(files)
         wh.assert_not_called()
         self.assertEqual(result["status"], "nothing_new")
