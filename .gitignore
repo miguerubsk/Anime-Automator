@@ -17,6 +17,8 @@ bak*/
 
 # scripts locales
 *.sh
+# salvo el de los lanzamientos (lo usa .github/workflows/release.yml)
+!scripts/release.sh
 
 # Python
 __pycache__/

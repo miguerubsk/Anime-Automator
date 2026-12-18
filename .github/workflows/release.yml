@@ -1,0 +1,77 @@
+# Un lanzamiento por cada push a master: imagen de Docker (.tar.gz), su
+# SHA-512 y la firma GPG de SHA512SUMS. Todo el trabajo lo hace
+# scripts/release.sh.
+#
+# A mano (Actions > Lanzamiento > Run workflow) con «historico» marcado,
+# crea los lanzamientos de todos los commits de master que aún no tienen
+# (los de antes de existir este flujo); los que ya existen no se tocan.
+#
+# Secretos del repo:
+#   GPG_SIGNING_KEY   la subclave de firma exportada (gpg --armor --export-secret-subkeys <id>!)
+#   GPG_PASSPHRASE    su contraseña
+# Variable del repo (opcional):
+#   GPG_KEY           id de la subclave, si el llavero exportado tiene más de una que firme
+name: Lanzamiento
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      historico:
+        description: "Crear también los lanzamientos de los commits anteriores que falten"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OUT: ${{ runner.temp }}/release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # la versión cuenta los commits del día
+
+      - name: Importar la subclave de firma
+        env:
+          GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+        run: printf '%s' "$GPG_SIGNING_KEY" | gpg --batch --import
+
+      - name: Histórico (los commits que aún no tienen lanzamiento)
+        if: inputs.historico
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_KEY: ${{ vars.GPG_KEY }}
+        run: scripts/release.sh history --publish
+
+      - name: Construir la imagen
+        if: ${{ !inputs.historico }}
+        id: build
+        run: echo "tag=$(scripts/release.sh build "$GITHUB_SHA" "$OUT")" >> "$GITHUB_OUTPUT"
+
+      - name: Pruebas dentro de la imagen
+        if: ${{ !inputs.historico }}
+        # el código es el de la imagen; las pruebas no van dentro y se montan aparte
+        run: >-
+          docker run --rm --network none -v "$PWD/tests:/app/tests:ro" -w /app
+          --entrypoint python "${{ steps.build.outputs.tag }}" -m unittest discover -s tests -t .
+
+      - name: Firmar el SHA-512
+        if: ${{ !inputs.historico }}
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_KEY: ${{ vars.GPG_KEY }}
+        run: scripts/release.sh sign "$OUT"
+
+      - name: Publicar el lanzamiento
+        if: ${{ !inputs.historico }}
+        run: scripts/release.sh publish "$GITHUB_SHA" "$OUT" --latest
