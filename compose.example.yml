@@ -17,6 +17,7 @@ services:
     restart: unless-stopped
     ports:
       - "5000:5000"          # webhook de change-detection, /download, /check, /seasons, /health
+      - "5001:5001"          # SOLO la entrada de la fuente alternativa: es lo único que va al proxy inverso
     environment:
       # avisos por Telegram
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
@@ -34,6 +35,9 @@ services:
       - SITE_HOSTS=${SITE_HOSTS:-}
       - SITE_TITLE_SUFFIX=${SITE_TITLE_SUFFIX:-}
       - SITE_REFERER=${SITE_REFERER:-}
+      # fuente alternativa (ver .env)
+      - ALT_SITE_HOSTS=${ALT_SITE_HOSTS:-}
+      - ALT_INTAKE_SECRET=${ALT_INTAKE_SECRET:-}
       - CONFIG_PATH=/config/config.yaml
       - TZ=Europe/Madrid        # horas de los logs en hora local
     volumes:

@@ -74,11 +74,26 @@ class SpanishClassifier:
         return "espana"
 
     def best(self, tracks):
-        """La de España si la hay; si no, la latina; si no hay ninguna, None."""
+        """
+        La de España si la hay; si no, la latina; si no hay ninguna, None.
+        Dentro de cada variante, la completa antes que una parcial: unos
+        subtítulos "forzados" solo traducen carteles y canciones, y los
+        "dubtitle" siguen el doblaje en vez del japonés.
+        """
         classified = [(t, self.classify(t)) for t in tracks]
-        espana = [t for t, c in classified if c == "espana"]
-        latino = [t for t, c in classified if c == "latino"]
+        espana = sorted((t for t, c in classified if c == "espana"), key=is_partial)
+        latino = sorted((t for t, c in classified if c == "latino"), key=is_partial)
         return espana[0] if espana else (latino[0] if latino else None)
+
+
+PARTIAL_KEYWORDS = ("forced", "forzad", "signs", "carteles", "letreros", "dubtitle")
+
+
+def is_partial(track) -> bool:
+    """¿Es una pista parcial (forzada, solo carteles, o la transcripción del doblaje)?"""
+    props = track["properties"]
+    name = (props.get("track_name") or "").lower()
+    return bool(props.get("forced_track")) or any(k in name for k in PARTIAL_KEYWORDS)
 
 
 class StrictTrackPolicy:

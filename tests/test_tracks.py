@@ -49,7 +49,22 @@ class TrackPolicyTest(unittest.TestCase):
         self.assertEqual(cmd, ["mkvmerge", "-o", "out.mkv", "--audio-tracks", "1", "--subtitle-tracks", "2",
                                "--track-name", "0:", "--track-name", "1:", "--track-name", "2:", "--title", "",
                                "--default-track-flag", "1:1", "--forced-display-flag", "1:0",
-                               "--default-track-flag", "2:1", "--track-order", "0:0,0:1,0:2", "in.mkv"])
+                               "--default-track-flag", "2:1", "--forced-display-flag", "2:0",
+                               "--track-order", "0:0,0:1,0:2", "in.mkv"])
+
+    def test_full_sub_over_forced_and_dubtitle(self):
+        """Chō Kaguya-hime!: cogía «European (Forced)», que solo traduce carteles y canciones."""
+        def sub(tid, ietf, name, forced=False):
+            t = track(tid, "subtitles", "spa", name)
+            t["properties"].update(language_ietf=ietf, forced_track=forced)
+            return t
+        info = {"tracks": [track(0, "video"), track(1, "audio", "jpn"),
+                           sub(4, "es-419", "Latin American (Forced)", True), sub(5, "es-419", "Latin American"),
+                           sub(6, "es-419", "Latin American (Dubtitle)"), sub(7, "es-ES", "European (Forced)", True),
+                           sub(8, "es-ES", "European"), sub(9, "es-ES", "European (Dubtitle)")]}
+        self.assertEqual(StrictTrackPolicy().select(info, CFG).keep_sub_ids, [8])
+        only_forced = {"tracks": [track(1, "audio", "jpn"), sub(7, "es-ES", "European (Forced)", True)]}
+        self.assertEqual(StrictTrackPolicy().select(only_forced, CFG).keep_sub_ids, [7])
 
     def test_japanese_audio_goes_first(self):
         """Elfen Lied: el doblaje delante del japonés; hay reproductores que cogen el primer audio."""

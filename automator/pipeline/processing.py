@@ -67,14 +67,19 @@ class HttpSource(EpisodeSource):
     def fetch(self, cfg: dict, item: WorkItem) -> Path:
         raw = tmp_dir(cfg) / f"raw_{safe_name(item.target['name'])}_{item.episode}.mkv"
         raw.parent.mkdir(parents=True, exist_ok=True)
+        self.download(cfg, item, raw, {**BROWSER_HEADERS, "Referer": site_referer(cfg)})
+        return raw
+
+    def download(self, cfg: dict, item: WorkItem, dest: Path, headers: dict):
+        """El enlace de `item` a `dest`, con el progreso en el log cada log_every_seconds."""
         name, ep = item.target["name"], item.episode
-        log.info("Descargando %s -> %s", item.url, raw)
-        with get_with_bypass(item.url, cfg, stream=True, timeout=60, headers={**BROWSER_HEADERS, "Referer": site_referer(cfg)}) as r:
+        log.info("Descargando %s -> %s", item.url, dest)
+        with get_with_bypass(item.url, cfg, stream=True, timeout=60, headers=headers) as r:
             r.raise_for_status()
             total = int(r.headers.get("Content-Length") or 0)
             done = 0
             t0 = last_log = time.time()
-            with open(raw, "wb") as f:
+            with open(dest, "wb") as f:
                 for chunk in r.iter_content(chunk_size=1024 * 1024):
                     f.write(chunk)
                     done += len(chunk)
@@ -86,7 +91,53 @@ class HttpSource(EpisodeSource):
                         log.info("Descargando %s cap. %s: %.2f GB%s a %.1f MB/s", name, ep, done / 1e9, pct, speed)
             log.info("Descarga completada %s cap. %s: %.2f GB en %s",
                      name, ep, done / 1e9, format_duration(time.time() - t0))
-        return raw
+
+
+class ArchiveSource(HttpSource):
+    """
+    Fuente alternativa: un enlace directo (recogido por el script del navegador)
+    a un comprimido (.rar/.zip/.7z) con el capítulo dentro, a veces con
+    contraseña. Se baja, se abre con 7-Zip (7zz, que lee RAR5) y se queda el
+    vídeo más grande. Los temporales se borran siempre.
+    """
+
+    VIDEO_EXT = (".mkv", ".mp4", ".avi")
+
+    def fetch(self, cfg: dict, item: WorkItem) -> Path:
+        base = tmp_dir(cfg) / f"alt_{safe_name(item.target['name'])}_{item.episode}"
+        archive, out = base.with_suffix(".archive"), base.with_suffix(".d")
+        raw = tmp_dir(cfg) / f"raw_{safe_name(item.target['name'])}_{item.episode}.mkv"
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.download(cfg, item, archive, {"User-Agent": BROWSER_HEADERS["User-Agent"]})
+            if self.is_video(item.url):
+                archive.replace(raw)
+                return raw
+            extract(archive, out, item.target.get("password") or "")
+            videos = [f for f in out.rglob("*") if f.is_file() and f.suffix.lower() in self.VIDEO_EXT]
+            if not videos:
+                raise SourceContentError("el comprimido no trae ningún vídeo")
+            max(videos, key=lambda f: f.stat().st_size).replace(raw)
+            return raw
+        finally:
+            archive.unlink(missing_ok=True)
+            shutil.rmtree(out, ignore_errors=True)
+
+    @classmethod
+    def is_video(cls, url: str) -> bool:
+        from urllib.parse import unquote, urlparse
+        return unquote(urlparse(url).path).lower().endswith(cls.VIDEO_EXT)
+
+
+def extract(archive: Path, out: Path, password: str = ""):
+    """Abre el comprimido en `out` con 7zz. Con -p siempre: sin contraseña, 7zz no se queda esperándola."""
+    import subprocess
+    out.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(["7zz", "x", "-y", f"-p{password}", f"-o{out}", str(archive)],
+                          capture_output=True, text=True, timeout=3600)
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout).strip().splitlines()
+        raise SourceContentError(f"no se pudo abrir el comprimido: {detail[-1] if detail else done.returncode}")
 
 
 class DriveSource(HttpSource):
@@ -103,7 +154,7 @@ class DriveSource(HttpSource):
         return raw
 
 
-DRIVE, PASTE = "drive", "paste"
+DRIVE, PASTE, ALT = "drive", "paste", "alt"
 
 
 def chosen_source(cfg: dict, item: WorkItem) -> str:
@@ -113,7 +164,7 @@ def chosen_source(cfg: dict, item: WorkItem) -> str:
     tiene equivalente en el Drive.
     """
     explicit = item.target.get("source")
-    if explicit in (DRIVE, PASTE):
+    if explicit in (DRIVE, PASTE, ALT):
         return explicit
     if item.target.get("via_drive"):  # estado guardado por versiones anteriores
         return DRIVE
@@ -122,7 +173,7 @@ def chosen_source(cfg: dict, item: WorkItem) -> str:
 
 
 def source_for(cfg: dict, item: WorkItem) -> EpisodeSource:
-    return DriveSource() if chosen_source(cfg, item) == DRIVE else HttpSource()
+    return {DRIVE: DriveSource, ALT: ArchiveSource}.get(chosen_source(cfg, item), HttpSource)()
 
 
 def torrent_files(torrent) -> list[dict]:

@@ -4,6 +4,7 @@ Qué hacer cuando un capítulo falla (cadena de manejadores / estrategias).
 Cada manejador mira el fallo y, si le toca, lo resuelve y dice qué pasa con
 el capítulo (Disposition); si no, pasa al siguiente. El orden importa:
 
+  0. AltSource          fuente alternativa: pocos reintentos y, si no, a volver a recoger
   0. DriveMirror         la otra fuente del mismo archivo (Drive <-> enlace del paste)
   1. TemporaryError      conexión, 5xx, cupo, la NAS: reintento con espera creciente
                          (y de vez en cuando, otro enlace si el servidor no contesta)
@@ -23,14 +24,14 @@ import random
 import urllib.parse
 from dataclasses import dataclass
 
-from ..core.errors import (SourceContentError, describe_error, is_temporary_download_error,
+from ..core.errors import (SourceContentError, describe_error, http_status, is_temporary_download_error,
                            is_unreachable_server)
 from ..core.util import format_duration
 from ..sources.drive import DriveError, DriveMirror
 from ..sources.site import alternative_link
 from .backoff import compute_retry_delay_seconds
 from .model import WorkItem
-from .processing import DRIVE, PASTE, chosen_source
+from .processing import ALT, DRIVE, PASTE, chosen_source
 from .progress import BatchProgress
 from .reporting import report
 from .retries import RetryScheduler
@@ -245,7 +246,43 @@ class GiveUpHandler(FailureHandler):
         return RELEASED
 
 
+class AltSourceHandler(FailureHandler):
+    """
+    Capítulos de la fuente alternativa (enlace directo recogido por el script del
+    navegador): no tienen Drive, ficha que releer ni sentido ir a nyaa (subs en
+    inglés). Un corte de red se reintenta unas pocas veces; un enlace caducado o
+    retirado (403/404/410) o un comprimido roto no se arregla esperando: se da
+    por fallido y se avisa de que hay que volver a recogerlo.
+    """
+
+    MAX_ATTEMPTS = 3
+    EXPIRED = {403, 404, 410}
+
+    def handle(self, ctx):
+        item = ctx.item
+        if chosen_source(ctx.cfg, item) != ALT:
+            return None
+        e = ctx.exc
+        retryable = is_temporary_download_error(e) and http_status(e) not in self.EXPIRED
+        if retryable and item.attempt < self.MAX_ATTEMPTS:
+            delay = compute_retry_delay_seconds(item.attempt, ctx.cfg, e)
+            log.warning("Fuente alternativa: %s %s falló (%s); reintento en %s",
+                        item.title, item.label, e, format_duration(delay))
+            RetryScheduler().schedule(item, delay / 3600, item.attempt + 1)
+            return HELD
+        hint = (" Seguramente el enlace ha caducado: vuelve a recoger ese capítulo con el script."
+                if http_status(e) in self.EXPIRED else "")
+        BatchProgress().failed(item.folder, item.episode)
+        block = functools.cache(BatchProgress().block)   # tiene efectos: una sola vez
+        report(item, "episode_failed",
+               lambda: f"❌ <b>{item.title}</b> {item.label} (fuente alternativa): {describe_error(e)}.{hint}{block()}",
+               admin=lambda: {"progress_html": block()},
+               error=describe_error(e, for_html=False) + hint)
+        return RELEASED
+
+
 DEFAULT_FAILURE_CHAIN = (
+    AltSourceHandler(),
     DriveMirrorHandler(),
     TemporaryErrorHandler(),
     LogPermanentFailure(),

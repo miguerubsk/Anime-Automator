@@ -69,8 +69,11 @@ class Remuxer:
         for tid in selection.keep_audio_ids:
             cmd += ["--default-track-flag", f"{tid}:{'1' if tid == selection.jpn_audio_id else '0'}",
                     "--forced-display-flag", f"{tid}:0"]
+        # y el subtítulo sin marca de "forzado": hay reproductores que solo
+        # enseñan un subtítulo forzado en ciertos casos, o ninguno
         for tid in selection.keep_sub_ids:
-            cmd += ["--default-track-flag", f"{tid}:{'1' if tid == selection.default_sub_id else '0'}"]
+            cmd += ["--default-track-flag", f"{tid}:{'1' if tid == selection.default_sub_id else '0'}",
+                    "--forced-display-flag", f"{tid}:0"]
         # y el japonés el primero de los audios: hay reproductores que ignoran la
         # marca de "por defecto" y cogen el primer audio
         order = selection.track_order()

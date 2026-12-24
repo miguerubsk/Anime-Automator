@@ -48,6 +48,7 @@ def start():
     from .pipeline.retries import RetryScheduler
     from .pipeline.torrents import TorrentTracker
     from .pipeline.watches import DriveWatcher
+    from .intake import IntakeServer
     from .pipeline.worker import Placer, Worker
 
     PendingStore()               # se engancha a la cola para guardarla
@@ -58,5 +59,5 @@ def start():
     restore_pending_work()
 
     for service in (RetryScheduler(), CallbackSender(), Worker(), Placer(), TorrentTracker(), AdminBot(),
-                    DriveWatcher()):
+                    DriveWatcher(), IntakeServer()):
         service.start()
