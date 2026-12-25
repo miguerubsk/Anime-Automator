@@ -73,20 +73,28 @@ class SpanishClassifier:
         # es la única variante disponible, se trata como "espana" (prioridad alta)
         return "espana"
 
+    def named(self, track) -> bool:
+        """¿Dice que es de España con palabras (nombre o es-ES), no solo con el código de idioma?"""
+        props = track["properties"]
+        said = f"{props.get('track_name') or ''} {props.get('language_ietf') or ''}".lower()
+        return any(k in said for k in self.spain_kw if k not in SPANISH)
+
     def best(self, tracks):
         """
         La de España si la hay; si no, la latina; si no hay ninguna, None.
         Dentro de cada variante, la completa antes que una parcial: unos
         subtítulos "forzados" solo traducen carteles y canciones, y los
-        "dubtitle" siguen el doblaje en vez del japonés.
+        "dubtitle" siguen el doblaje en vez del japonés. Y en España, la que lo
+        dice con palabras («Castellano») antes que la que solo lleva el código
+        «spa»: muchas releases llaman «Español» a secas a la latina.
         """
         classified = [(t, self.classify(t)) for t in tracks]
-        espana = sorted((t for t, c in classified if c == "espana"), key=is_partial)
+        espana = sorted((t for t, c in classified if c == "espana"), key=lambda t: (is_partial(t), not self.named(t)))
         latino = sorted((t for t, c in classified if c == "latino"), key=is_partial)
         return espana[0] if espana else (latino[0] if latino else None)
 
 
-PARTIAL_KEYWORDS = ("forced", "forzad", "signs", "carteles", "letreros", "dubtitle")
+PARTIAL_KEYWORDS = ("forced", "forzad", "signs", "carteles", "letreros", "dubtitle", "karaoke")
 
 
 def is_partial(track) -> bool:

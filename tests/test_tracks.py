@@ -66,6 +66,23 @@ class TrackPolicyTest(unittest.TestCase):
         only_forced = {"tracks": [track(1, "audio", "jpn"), sub(7, "es-ES", "European (Forced)", True)]}
         self.assertEqual(StrictTrackPolicy().select(only_forced, CFG).keep_sub_ids, [7])
 
+    def test_named_castellano_over_bare_spanish_code(self):
+        """Yofukashi no Uta (BD): «Sub Español [Netflix]» es el latino; el de España dice «Castellano»."""
+        info = {"tracks": [track(0, "video"), track(1, "audio", "spa", "Audio Castellano"), track(3, "audio", "jpn"),
+                           track(4, "subtitles", "spa", "Sub Español [Netflix][Oficial]"),
+                           track(5, "subtitles", "spa", "Sub Español [DantalianSubs][Forzados]"),
+                           track(6, "subtitles", "spa", "Sub Español [Hakoniwa][Karaoke]"),
+                           track(9, "subtitles", "spa", "Sub Castellano [Davi-Netflix]")]}
+        self.assertEqual(StrictTrackPolicy().select(info, CFG).keep_sub_ids, [9])
+        bare_only = {"tracks": [track(1, "audio", "jpn"), track(6, "subtitles", "spa", "Sub Español [Karaoke]"),
+                                track(4, "subtitles", "spa", "Sub Español [Netflix]")]}
+        self.assertEqual(StrictTrackPolicy().select(bare_only, CFG).keep_sub_ids, [4])
+        es_es = track(8, "subtitles", "spa", "European")
+        es_es["properties"]["language_ietf"] = "es-ES"
+        by_ietf = {"tracks": [track(1, "audio", "jpn"), track(4, "subtitles", "spa", "Sub Español"), es_es]}
+        cfg = {**CFG, "spain_keywords": CFG["spain_keywords"] + ["es-es"]}
+        self.assertEqual(StrictTrackPolicy().select(by_ietf, cfg).keep_sub_ids, [8])
+
     def test_japanese_audio_goes_first(self):
         """Elfen Lied: el doblaje delante del japonés; hay reproductores que cogen el primer audio."""
         info = {"tracks": [track(0, "video"), track(1, "audio", "spa"), track(2, "audio", "jpn"),
