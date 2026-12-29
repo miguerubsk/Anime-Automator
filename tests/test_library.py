@@ -256,6 +256,43 @@ class SeasonLayoutTest(LibraryTestCase):
         self.assertEqual(layout.base, "Steins;Gate 0")
 
 
+class AkaFolderTest(LibraryTestCase):
+    """La web cambia el título (lo acorta…): se sigue usando la carpeta de siempre, por los nombres de AniList."""
+
+    LONG = "Tsuihou Sareta Cheat Fuyo Majutsushi wa Kimama na Second Life wo Ouka Suru"
+    resolve = ResolveTest.resolve
+
+    def names(self, *names):
+        return mock.patch("automator.library.anilist.SeasonResolver.folder_names", return_value=list(names))
+
+    def test_short_title_goes_to_the_existing_long_folder(self):
+        self.mk(self.LONG, files=["01.mkv"])
+        with self.names(self.LONG + ".: Ore wa Buki", self.LONG + "."):
+            folder, name, new = self.resolve("Tsuihou Sareta Cheat Fuyo")
+        self.assertEqual((folder, name, new), (self.anime / self.LONG, self.LONG, False))
+        self.assertFalse((self.anime / "Tsuihou Sareta Cheat Fuyo").exists())
+
+    def test_without_a_matching_folder_it_is_still_new(self):
+        with self.names("Nada Parecido"):
+            folder, name, new = self.resolve("Tsuihou Sareta Cheat Fuyo")
+        self.assertEqual((name, new), ("Tsuihō Sareta Cheat Fuyo", True))
+
+    def test_the_title_itself_comes_first(self):
+        self.mk("Tsuihou Sareta Cheat Fuyo")
+        self.mk(self.LONG)
+        with self.names(self.LONG):
+            self.assertEqual(self.resolve("Tsuihou Sareta Cheat Fuyo")[1], "Tsuihou Sareta Cheat Fuyo")
+
+    def test_layout_brings_the_names_from_the_page(self):
+        from automator.library.folders import season_layout
+        page = "Títulos Alternativos Chii-Fuyo\nFecha de Estreno 2026-10-04"
+        with mock.patch("automator.library.anilist.SeasonResolver.season_info", return_value=None), \
+                self.names(self.LONG) as fn:
+            layout = season_layout(self.cfg, "Tsuihou Sareta Cheat Fuyo" + SUFFIX, page)
+        fn.assert_called_once_with("Tsuihou Sareta Cheat Fuyo", "2026-10-04", ["Chii-Fuyo"])
+        self.assertEqual(layout.aka, (self.LONG,))
+
+
 class FolderLookupTest(LibraryTestCase):
     def test_find_folder(self):
         lib = self.library()

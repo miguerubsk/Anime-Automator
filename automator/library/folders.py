@@ -25,6 +25,7 @@ class SeasonLayout:
     season: str        # "1", "2", "1.5"...
     subtitle: str      # subtítulo de la temporada, o ""
     full: str          # el título entero como carpeta (como se guardaban antes)
+    aka: tuple = ()    # otros nombres de la serie (AniList), por si la carpeta se llama de otra forma
 
 
 def find_override(cfg: dict, watch_title: str) -> Path | None:
@@ -55,7 +56,7 @@ def season_layout(cfg: dict, watch_title: str, page_text: str = "") -> SeasonLay
     if info:
         sub = folder_safe(clean_subtitle(info["subtitle"])) if info["subtitle"] else ""
         return SeasonLayout(folder_safe(info["base"]), info["season"], sub, full)
-    return SeasonLayout(full, str(season), "", full)
+    return SeasonLayout(full, str(season), "", full, tuple(SeasonResolver().folder_names(title, premiere, alts)))
 
 
 class Library(metaclass=Singleton):
@@ -193,11 +194,15 @@ class Library(metaclass=Singleton):
         name = layout.base
         if layout.season.isdigit():
             name = self.merge_with_earlier_year(Path(cfg["anime_root"]), name, int(layout.season))
-        existing = self.find_folder(cfg, name)
+        existing = self.find_folder(cfg, name) or self._aka_folder(cfg, layout)
         if existing is not None and existing.name != name:
             log.info("Uso la carpeta existente %r para %r", existing.name, name)
             name = existing.name
         return name, existing is None
+
+    def _aka_folder(self, cfg: dict, layout: SeasonLayout) -> Path | None:
+        """La carpeta de la serie con otro de sus nombres de AniList (la web ha acortado o cambiado el título)."""
+        return next(filter(None, (self.find_folder(cfg, a) for a in layout.aka)), None)
 
     def _create(self, cfg: dict, watch_title: str, spot: "SeasonSpot", is_new: bool, link_emision: bool) -> Path:
         """Crea lo que haga falta (serie, enlace de emisión, carpeta de temporada) y devuelve el destino."""

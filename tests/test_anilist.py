@@ -321,6 +321,42 @@ class SeriesInfoTest(AniListTestCase):
             self.assertIsNone(self.series("Suzumiya Haruhi no Shoushitsu"))
 
 
+class FolderNamesTest(AniListTestCase):
+    """Los nombres con que puede estar guardada en la biblioteca la serie de un título de la web."""
+
+    LONG = "Tsuihou Sareta Cheat Fuyo Majutsushi wa Kimama na Second Life wo Ouka Suru.: Ore wa Buki dake ja Naku"
+
+    def setUp(self):
+        super().setUp()
+        self.add(media(207329, self.LONG, synonyms=["Chii-Fuyo"]),
+                 media(221443, self.LONG + " - Hangure-hen", fmt=None),
+                 media(5, "Tsuihou Sareta Cheat Fuyomaru"))
+        self.api.searches["Tsuihou Sareta Cheat Fuyo"] = [207329, 221443, 5]
+
+    def names(self, title, *args):
+        return self.resolver().folder_names(title, *args)
+
+    def test_short_title_of_the_site_finds_the_long_names(self):
+        """La web acorta el título: vale la entrada de AniList que empieza por él (palabras enteras)."""
+        names = self.names("Tsuihou Sareta Cheat Fuyo")
+        self.assertIn(self.LONG, names)
+        self.assertIn("Tsuihou Sareta Cheat Fuyo Majutsushi wa Kimama na Second Life wo Ouka Suru.", names)
+        self.assertIn("Chii-Fuyo", names)
+        self.assertNotIn("Tsuihou Sareta Cheat Fuyomaru", names)     # «Fuyo» no es el principio de «Fuyomaru»
+
+    def test_exact_match_wins(self):
+        self.api.searches["Chii-Fuyo"] = [5, 207329]
+        self.assertEqual(self.names("Chii-Fuyo", "", ["Chii-Fuyo"])[0], self.LONG)
+        self.assertNotIn("Tsuihou Sareta Cheat Fuyomaru", self.names("Chii-Fuyo"))
+
+    def test_unknown_or_anilist_down(self):
+        self.assertEqual(self.names("No existe"), [])
+        self.api.replies = [requests.ConnectionError("caído")]
+        self.assertEqual(self.names("Otra cosa"), [])
+        with mock.patch("automator.library.anilist.SeasonResolver.find_media", side_effect=KeyError("id")):
+            self.assertEqual(self.names("Tsuihou Sareta Cheat Fuyo"), [])
+
+
 class PageFactsTest(AutomatorTestCase):
     def test_page_facts(self):
         from automator.library.anilist import page_facts

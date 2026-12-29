@@ -296,6 +296,25 @@ class SeasonResolver:
             return []
         return [parent] + [p for p in self._prequel_chain(parent) if _is_main(p)]
 
+    def folder_names(self, title: str, premiere: str = "", alt_titles=()) -> list[str]:
+        """
+        Nombres en AniList (con y sin subtítulo) de la serie de `title`, para
+        dar con su carpeta aunque la web haya cambiado el título: los de la
+        entrada que coincide o, si no hay, los de las que empiezan por él con
+        palabras enteras («Tsuihou Sareta Cheat Fuyo» -> «Tsuihou Sareta Cheat
+        Fuyo Majutsushi wa … Ouka Suru.: …»). [] si AniList no sabe o no responde.
+        """
+        try:
+            found = self.find_media(title, premiere, alt_titles)
+            cands = [found] if found else [m for m in self.client.search(title) if _starts_with(m, title)]
+        except AniListDown as e:
+            log.warning("AniList no responde (%s): no busco otros nombres para %r", e, title)
+            return []
+        except Exception:
+            log.exception("Fallo buscando otros nombres para %r", title)
+            return []
+        return list(dict.fromkeys(x for m in cands for n in _names(m) for x in (n, split_title(n)[0])))
+
     def series_info(self, title: str, premiere: str = "", alt_titles=()) -> dict | None:
         """{"series": nombre de la serie, "format": "MOVIE"…} de un extra por su título, o None."""
         try:
@@ -373,6 +392,12 @@ def _later_season(m, title: str, chain: list, mains_before: int):
 def _premiere_ok(m, premiere: str, n_cands: int) -> bool:
     """Una entrada con el título buscado vale si no contradice la fecha de estreno (o es la única)."""
     return not premiere or not _date(m) or _date(m) == premiere or n_cands == 1
+
+
+def _starts_with(m, title: str) -> bool:
+    """¿Algún nombre de la entrada empieza por `title` con palabras enteras («Fuyo» sí, «Fuyomaru» no)?"""
+    t = _strict(title)
+    return any(n.startswith(t) and not n[len(t):len(t) + 1].isalnum() for n in map(_strict, _names(m)))
 
 
 def _by_name(cands: list, titles, premiere: str):
