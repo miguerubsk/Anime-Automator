@@ -239,8 +239,9 @@ class Enqueuer:
             return self._fail(req, "no_tab_found", f"❌ No hay ningún enlace de descarga para la película <b>{title}</b>",
                               kind="movie")
         premiere, alts = page_facts(page.text)
-        series = (SeasonResolver().series_info(title, premiere, alts) or {}).get("series", "")
-        folder, filename, from_series = MovieLibrary(self.cfg).destination(title, series)
+        facts = SeasonResolver().movie_facts(title, premiere, alts)
+        folder, filename, from_series = MovieLibrary(self.cfg).destination(
+            title, facts.get("series", ""), facts.get("collections", ()), facts.get("names", ()))
         dest = folder / filename
         info = {"title": title, "name": title, "folder": str(folder), "file": filename,
                 "kind": "movie", "series_folder": from_series, "available": 1}

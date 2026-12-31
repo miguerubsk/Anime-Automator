@@ -3,8 +3,10 @@ Películas.
 
 Una película de una serie que ya está en la biblioteca va a la carpeta de
 esa serie (como "Película 01.mkv" / "Película - Subtítulo.mkv", igual que
-las que ya hay en Overlord o Inuyasha); una película original va a
-<anime_root>/<movies_dirname> con su título como nombre.
+las que ya hay en Overlord o Inuyasha). Si no, a su colección: una carpeta
+de la raíz con el nombre de su director o de su estudio ("Makoto Shinkai",
+"Studio Ghibli"), con el nombre que ya tenga allí si ya está. Si tampoco,
+a <anime_root>/<movies_dirname> con su título como nombre.
 """
 
 import re
@@ -17,6 +19,8 @@ from .naming import folder_safe, name_key, norm_words, trim_name
 MOVIE_MARKER_RE = re.compile(r"\b(?:the\s+)?(?:movie|gekijou?ban|pel[ií]cula|film)\b", re.IGNORECASE)
 MOVIE_NUMBER_RE = re.compile(r"\b(?:movie|gekijou?ban|pel[ií]cula|film)\s*0*(\d{1,2})\b", re.IGNORECASE)
 _MOVIE_PREFIX_RE = re.compile(r"^\s*pel[ií]cula\b\s*(?:-\s*)?", re.IGNORECASE)
+# "(5 Centímetros por Segundo)", "(4K)": otro nombre o un adorno; un año "(2000)" no, que es otra película
+_BRACKETS_RE = re.compile(r"\s*\((?!\d{4}\))([^)]*)\)")
 
 
 def looks_like_movie_title(title: str) -> bool:
@@ -80,12 +84,14 @@ class MovieLibrary:
     def _series_dirs(self) -> list[Path]:
         return files.series_dirs(self.root, self.movies_dirname)
 
-    def destination(self, title: str, series: str = "") -> tuple[Path, str, bool]:
+    def destination(self, title: str, series: str = "", collections=(), aka=()) -> tuple[Path, str, bool]:
         """
         (carpeta, nombre_archivo, es_de_una_serie). `series` es la serie según
         AniList, para las películas cuyo título no empieza por ella («Suzumiya
         Haruhi no Shoushitsu» -> «Suzumiya Haruhi no Yuuutsu/Película -
-        Suzumiya Haruhi no Shoushitsu.mkv»).
+        Suzumiya Haruhi no Shoushitsu.mkv»). `collections` (directores y
+        estudios) y `aka` (otros nombres), también de AniList, para las
+        colecciones.
         """
         series_folder = self.find_series_folder(title)
         if series_folder is not None:
@@ -97,7 +103,30 @@ class MovieLibrary:
             if name == "Película.mkv":   # sin número ni subtítulo: con su título entero
                 name = f"Película - {folder_safe(title)}.mkv"
             return series_folder, name, True
-        return self.root / self.movies_dirname, folder_safe(title) + ".mkv", False
+        return (*self._own_spot(title, collections, aka), False)
+
+    def _own_spot(self, title: str, collections, aka) -> tuple[Path, str]:
+        """
+        (carpeta, archivo) de una película que no es de ninguna serie: si ya
+        está (en su colección o en PELICULAS), donde esté y con el nombre que
+        tenga; si no, en su colección o, sin colección, en PELICULAS.
+        """
+        collection = next(filter(None, map(self.folder_named, collections)), None)
+        movies = self.root / self.movies_dirname
+        for folder in filter(None, (collection, movies)):
+            name = _name_in(folder, (title, *aka))
+            if name:
+                return folder, name
+        return collection or movies, folder_safe(title) + ".mkv"
+
+
+def _name_in(folder: Path, names) -> str | None:
+    """El nombre (.mkv) de la copia que ya haya en la carpeta con alguno de esos nombres, o None."""
+    for n in names:
+        found = movie_copies(folder, folder_safe(n) + ".mkv")
+        if found:
+            return min(found, key=lambda f: not files.is_mkv(f)).stem + ".mkv"
+    return None
 
 
 def movie_copies(folder: Path, filename: str) -> list[Path]:
@@ -108,7 +137,9 @@ def movie_copies(folder: Path, filename: str) -> list[Path]:
     "Película - Mugen Ressha-hen.mkv").
     """
     def keys(text):
-        return {k for k in (name_key(text), name_key(_MOVIE_PREFIX_RE.sub("", text))) if len(k) >= 4}
+        bare = _MOVIE_PREFIX_RE.sub("", text)
+        names = (text, bare, _BRACKETS_RE.sub("", bare), *_BRACKETS_RE.findall(bare))
+        return {k for k in map(name_key, names) if len(k) >= 4}
 
     stem = Path(filename).stem
     wanted = keys(stem)

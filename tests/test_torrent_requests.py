@@ -273,6 +273,22 @@ class MovieTest(AniListMocked):
         (self.root / "Anime" / "Seitokai Yakuindomo" / "Película 02.mkv").write_text("x")
         self.assertEqual(TorrentRequest(self.cfg, 1).plan()["status"], "nothing_new")
 
+    def test_movie_goes_to_its_collection(self):
+        from automator.pipeline.torrent_requests import TorrentRequest
+        from automator.sources.nyaa import Release
+        ghibli = self.root / "Anime" / "Studio Ghibli"
+        ghibli.mkdir()
+        self.db[199] = media(199, "Sen to Chihiro no Kamikakushi", 1, fmt="MOVIE", synonyms=["El viaje de Chihiro"])
+        credits = {"studios": {"nodes": [{"name": "Studio Ghibli"}]}, "staff": {"edges": []}}
+        rel = Release(1, "[Group] Sen to Chihiro no Kamikakushi [1080p]", "https://t.invalid/m", "Group",
+                      (False, False, False, False))
+        with mock.patch("automator.library.anilist.AniListClient.credits", return_value=credits), \
+                mock.patch("automator.sources.nyaa.NyaaSearch.movie", return_value=rel):
+            result = TorrentRequest(self.cfg, 199).plan()
+            self.assertEqual((result["folder"], result["file"]), (str(ghibli), "Sen to Chihiro no Kamikakushi.mkv"))
+            (ghibli / "El viaje de Chihiro.mkv").write_text("x")
+            self.assertEqual(TorrentRequest(self.cfg, 199).plan()["status"], "nothing_new")
+
     def test_movie_of_a_series_with_another_name(self):
         """«Suzumiya Haruhi no Shoushitsu» es de «Suzumiya Haruhi no Yuuutsu» (lo dice AniList, no el título)."""
         from automator.library.anilist import SeasonResolver

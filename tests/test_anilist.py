@@ -173,6 +173,17 @@ class FindMediaTest(AniListTestCase):
         self.assertEqual(r.find_media("Shingeki no Kyojin", "2013-12-09")["id"], 2)
         self.assertEqual(r.find_media("Shingeki no Kyojin")["id"], 2)
 
+    def test_search_again_without_accents(self):
+        """AniList no encuentra «Nausicaä» con la diéresis, pero sí «Nausicaa»."""
+        self.add(media(572, "Kaze no Tani no Nausicaä", fmt="MOVIE", episodes=1))
+        self.api.searches["Kaze no Tani no Nausicaa"] = [572]
+        self.assertEqual(self.resolver().find_media("Kaze no Tani no Nausicaä")["id"], 572)
+        n = len(self.api.calls)
+        self.assertIsNone(self.resolver().find_media("Sin acentos"))
+        self.assertEqual(len(self.api.calls), n + 1)               # sin tildes que quitar: una sola búsqueda
+        self.assertIsNone(self.resolver().find_media("君たちはどう生きるか"))
+        self.assertEqual(len(self.api.calls), n + 2)               # sin nada en ASCII: tampoco se busca «»
+
     def test_by_alternative_title(self):
         self.api.searches["SnK"] = [3, 1]
         self.assertEqual(self.resolver().find_media("SnK", alt_titles=["Attack on Titan!"])["id"], 1)
@@ -355,6 +366,41 @@ class FolderNamesTest(AniListTestCase):
         self.assertEqual(self.names("Otra cosa"), [])
         with mock.patch("automator.library.anilist.SeasonResolver.find_media", side_effect=KeyError("id")):
             self.assertEqual(self.names("Tsuihou Sareta Cheat Fuyo"), [])
+
+
+class MovieFactsTest(AniListTestCase):
+    """De una película: su serie, sus nombres y las colecciones donde podría ir (director, estudio)."""
+
+    def setUp(self):
+        super().setUp()
+        chihiro = media(199, "Sen to Chihiro no Kamikakushi", fmt="MOVIE", episodes=1, english="Spirited Away",
+                        synonyms=["El viaje de Chihiro"])
+        chihiro["studios"] = {"nodes": [{"name": "Studio Ghibli"}]}
+        chihiro["staff"] = {"edges": [
+            {"role": "Original Creator", "node": {"name": {"full": "Hayao Miyazaki"}}},
+            {"role": "Assistant Director", "node": {"name": {"full": "Kitarou Kousaka"}}},
+            {"role": "Director", "node": {"name": {"full": "Hayao Miyazaki"}}},
+            {"role": "Chief Director (eps 1)", "node": {"name": {"full": "Otro Director"}}}]}
+        self.add(chihiro)
+        self.api.searches["Sen to Chihiro no Kamikakushi"] = [199]
+
+    def test_collections_names_and_series(self):
+        facts = self.resolver().movie_facts("Sen to Chihiro no Kamikakushi")
+        self.assertEqual(facts["collections"], ["Hayao Miyazaki", "Otro Director", "Studio Ghibli"])
+        self.assertEqual(facts["names"], ["Sen to Chihiro no Kamikakushi", "Spirited Away", "El viaje de Chihiro"])
+        self.assertEqual(facts["series"], "")
+
+    def test_without_credits(self):
+        self.add(media(5, "Suelta", fmt="MOVIE", episodes=1))
+        self.api.searches["Suelta"] = [5]
+        self.assertEqual(self.resolver().movie_facts("Suelta")["collections"], [])
+
+    def test_unknown_or_anilist_down(self):
+        self.assertEqual(self.resolver().movie_facts("No existe"), {})
+        self.api.replies = [requests.ConnectionError("caído")]
+        self.assertEqual(self.resolver().movie_facts("Otra"), {})
+        with mock.patch("automator.library.anilist.SeasonResolver.find_media", side_effect=KeyError("id")):
+            self.assertEqual(self.resolver().movie_facts("Sen to Chihiro no Kamikakushi"), {})
 
 
 class PageFactsTest(AutomatorTestCase):

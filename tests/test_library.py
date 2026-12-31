@@ -495,6 +495,70 @@ class MovieLibraryTest(LibraryTestCase):
                           "Película - Suzumiya Haruhi no Shōshitsu.mkv", True))
         self.assertEqual(m.destination("Kimi no Na wa."), (self.anime / "PELICULAS", "Kimi no Na wa.mkv", False))
 
+    def test_collection_folder_by_director_then_studio(self):
+        """Las carpetas de la raíz con el nombre del director o del estudio son colecciones: sin configurar nada."""
+        self.mk("Studio Ghibli")
+        m = self.movies()
+        self.assertEqual(m.destination("Kaze Tachinu", collections=["Hayao Miyazaki", "Studio Ghibli"]),
+                         (self.anime / "Studio Ghibli", "Kaze Tachinu.mkv", False))
+        self.mk("Hayao Miyazaki")
+        self.assertEqual(m.destination("Kaze Tachinu", collections=["Hayao Miyazaki", "Studio Ghibli"])[0],
+                         self.anime / "Hayao Miyazaki")
+        self.assertEqual(m.destination("Kimi no Na wa.", collections=["Makoto Shinkai", "CoMix Wave"]),
+                         (self.anime / "PELICULAS", "Kimi no Na wa.mkv", False))
+
+    def test_series_folder_wins_over_the_collection(self):
+        self.mk("Studio Ghibli")
+        self.mk("Suzumiya Haruhi no Yuuutsu")
+        self.assertEqual(self.movies().destination("Suzumiya Haruhi no Shoushitsu", "Suzumiya Haruhi no Yuuutsu",
+                                                   collections=["Studio Ghibli"])[0],
+                         self.anime / "Suzumiya Haruhi no Yuuutsu")
+
+    def test_collection_keeps_the_name_it_already_has(self):
+        """Ya está, con su título en español o entre paréntesis: se reconoce por los nombres de AniList."""
+        from automator.library.movies import already_have_movie, movie_other_copies
+        ghibli = self.mk("Studio Ghibli", files=["El viaje de Chihiro.mkv"])
+        shinkai = self.mk("Makoto Shinkai", files=["Byosoku Go Senchimetoru (5 Centímetros por Segundo).mkv",
+                                                   "Kumo no Mukō, Yakusoku no Basho(Mas alla de las Nubes).mp4"])
+        m = self.movies()
+        folder, name, _ = m.destination("Sen to Chihiro no Kamikakushi", collections=["Studio Ghibli"],
+                                        aka=["Spirited Away", "El viaje de Chihiro"])
+        self.assertEqual((folder, name), (ghibli, "El viaje de Chihiro.mkv"))
+        self.assertTrue(already_have_movie(folder, name))
+        folder, name, _ = m.destination("5 Centimeters per Second", collections=["Makoto Shinkai"],
+                                        aka=["Byousoku 5 Centimeter", "5 Centímetros por Segundo"])
+        self.assertEqual(name, "Byosoku Go Senchimetoru (5 Centímetros por Segundo).mkv")
+        folder, name, _ = m.destination("Kumo no Mukou, Yakusoku no Basho", collections=["Makoto Shinkai"])
+        self.assertEqual(name, "Kumo no Mukō, Yakusoku no Basho(Mas alla de las Nubes).mkv")
+        self.assertFalse(already_have_movie(folder, name))           # solo en .mp4: se baja para mejorarla
+        self.assertEqual(len(movie_other_copies(folder, name)), 1)
+
+    def test_a_copy_already_in_the_movies_folder_stays_there(self):
+        """«Hoshi no Koe» ya estaba en PELICULAS: no se vuelve a bajar en «Makoto Shinkai»."""
+        movies = self.mk("PELICULAS", files=["Hoshi no Koe.mkv"])
+        self.mk("Makoto Shinkai")
+        m = self.movies()
+        self.assertEqual(m.destination("Hoshi no Koe", collections=["Makoto Shinkai"]),
+                         (movies, "Hoshi no Koe.mkv", False))
+        self.assertEqual(m.destination("Kotonoha no Niwa", collections=["Makoto Shinkai"])[0],
+                         self.anime / "Makoto Shinkai")
+
+    def test_the_mkv_name_wins_over_other_copies(self):
+        shinkai = self.mk("Makoto Shinkai", files=["Suzume no Tojimari (4K).mp4", "Suzume no Tojimari.mkv"])
+        self.assertEqual(self.movies().destination("Suzume no Tojimari (Doors)", collections=["Makoto Shinkai"]),
+                         (shinkai, "Suzume no Tojimari.mkv", False))
+
+    def test_a_four_letter_name_is_enough(self):
+        from automator.library.movies import movie_copies
+        movies = self.mk("PELICULAS", files=["Otro Nombre (Nana).mkv"])
+        self.assertEqual(movie_copies(movies, "Nana.mkv"), [movies / "Otro Nombre (Nana).mkv"])
+
+    def test_a_year_in_brackets_is_another_movie(self):
+        from automator.library.movies import movie_copies
+        movies = self.mk("PELICULAS", files=["Vampire Hunter D.mkv", "Suzume no Tojimari (4K).mkv"])
+        self.assertEqual(movie_copies(movies, "Vampire Hunter D (2000).mkv"), [])
+        self.assertEqual(movie_copies(movies, "Suzume no Tojimari.mkv"), [movies / "Suzume no Tojimari (4K).mkv"])
+
     def test_movie_file_name(self):
         from automator.library.movies import movie_file_name
         self.assertEqual(movie_file_name("Overlord Movie 1: Fushisha no Ou"), "Película 01.mkv")

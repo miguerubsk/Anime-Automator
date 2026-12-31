@@ -73,6 +73,18 @@ class EnqueueTest(AutomatorTestCase):
         self.assertEqual((result["kind"], result["file"], result["series_folder"]),
                          ("movie", "Película 01.mkv", True))
 
+    def test_movie_goes_to_its_collection(self):
+        from automator.pipeline.pending import PendingStore
+        PendingStore()
+        (self.root / "Anime" / "Studio Ghibli").mkdir()
+        facts = {"series": "", "names": ["Kaze Tachinu"], "collections": ["Hayao Miyazaki", "Studio Ghibli"]}
+        t1 = link(1, "https://a/Kaze%20Tachinu%20Movie.mkv")
+        with mock.patch("automator.library.anilist.SeasonResolver.movie_facts", return_value=facts) as mf, \
+                self.page("Kaze Tachinu Movie - Web de Anime", t1):
+            result = self.run_enqueue(kind="movie")
+        mf.assert_called_once()
+        self.assertEqual((result["kind"], result["folder"]), ("movie", str(self.root / "Anime" / "Studio Ghibli")))
+
     def test_errors_go_to_notify_fn(self):
         errors = []
         with mock.patch("automator.pipeline.enqueue.SitePage.fetch", side_effect=RuntimeError("Cloudflare")):

@@ -47,6 +47,10 @@ _FIELDS = """
 """
 _Q_SEARCH = "query ($s: String) { Page(perPage: 6) { media(search: $s, type: ANIME) {" + _FIELDS + "} } }"
 _Q_ID = "query ($id: Int) { Media(id: $id, type: ANIME) {" + _FIELDS + "} }"
+# (otro nombre de consulta: la caché distingue por el principio del texto)
+_Q_CREDITS = ("query Credits ($id: Int) { Media(id: $id, type: ANIME) { studios(isMain: true) { nodes { name } }"
+              " staff(perPage: 10, sort: RELEVANCE) { edges { role node { name { full } } } } } }")
+DIRECTOR_ROLES = {"Director", "Chief Director"}
 
 
 class AniListDown(Exception):
@@ -108,7 +112,16 @@ class AniListClient(metaclass=Singleton):
     def media(self, mid: int):
         return self._ask(_Q_ID, {"id": mid}, mid).get("Media")
 
+    def credits(self, mid: int) -> dict:
+        """Estudios principales y equipo (staff) de una entrada."""
+        return self._ask(_Q_CREDITS, {"id": mid}, mid).get("Media") or {}
+
     def search(self, title: str) -> list:
+        """Entradas que da AniList para ese título; si no da ninguna, prueba sin tildes («Nausicaä» -> «Nausicaa»)."""
+        plain = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+        return self._search(title) or (self._search(plain) if plain.strip() and plain != title else [])
+
+    def _search(self, title: str) -> list:
         return (self._ask(_Q_SEARCH, {"s": title}, title).get("Page") or {}).get("media") or []
 
 
@@ -142,6 +155,14 @@ def _post(query: str, variables: dict):
 def _names(m) -> list[str]:
     t = m.get("title") or {}
     return [x for x in (t.get("romaji"), t.get("english"), *(m.get("synonyms") or [])) if x]
+
+
+def _collections(credits: dict) -> list[str]:
+    """Donde podría ir guardada una película: sus directores y luego sus estudios principales."""
+    staff = (credits.get("staff") or {}).get("edges") or []
+    directors = [e["node"]["name"]["full"] for e in staff if (e.get("role") or "").split(" (")[0] in DIRECTOR_ROLES]
+    studios = [n["name"] for n in (credits.get("studios") or {}).get("nodes") or []]
+    return list(dict.fromkeys(x for x in directors + studios if x))
 
 
 def _date(m) -> str:
@@ -314,6 +335,26 @@ class SeasonResolver:
             log.exception("Fallo buscando otros nombres para %r", title)
             return []
         return list(dict.fromkeys(x for m in cands for n in _names(m) for x in (n, split_title(n)[0])))
+
+    def movie_facts(self, title: str, premiere: str = "", alt_titles=()) -> dict:
+        """
+        {"series", "names", "collections"} de una película (ver facts_of), o
+        {} si AniList no la conoce o no responde.
+        """
+        try:
+            m = self.find_media(title, premiere, alt_titles)
+            return self.facts_of(m) if m else {}
+        except AniListDown as e:
+            log.warning("AniList no responde (%s): %r va donde siempre", e, title)
+            return {}
+        except Exception:
+            log.exception("Fallo buscando los datos de la película %r", title)
+            return {}
+
+    def facts_of(self, m) -> dict:
+        """Su serie (o ""), sus nombres y las colecciones donde podría ir (directores, estudios). Lanza AniListDown."""
+        return {"series": self.series_of(m) or "", "names": _names(m),
+                "collections": _collections(self.client.credits(m["id"]))}
 
     def series_info(self, title: str, premiere: str = "", alt_titles=()) -> dict | None:
         """{"series": nombre de la serie, "format": "MOVIE"…} de un extra por su título, o None."""
